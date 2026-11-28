@@ -298,7 +298,6 @@ export const createStaffAccount = async (req: AuthenticatedRequest, res: Respons
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(body.password, salt);
 
-    const skipEmailVerification = process.env.SKIP_EMAIL_VERIFICATION === 'true';
     const user = await User.create({
       gravId,
       name: body.name.trim(),
@@ -306,34 +305,32 @@ export const createStaffAccount = async (req: AuthenticatedRequest, res: Respons
       phone: body.phone ? body.phone.trim() : undefined,
       passwordHash,
       role: body.role,
-      status: skipEmailVerification ? 'active' : 'pending_verification',
-      emailVerified: skipEmailVerification,
+      status: 'pending_verification',
+      emailVerified: false,
       ...(body.role === 'guardian' && validLinkedGravIds.length > 0
         ? { guardianDetails: { linkedGravIds: validLinkedGravIds } }
         : {}),
     });
 
-    if (!skipEmailVerification) {
-      const { rawToken, verificationUrl } = await createEmailVerification({ accountId: user._id });
-      const emailSent = await sendWelcomeRegistrationEmail({
-        to: normalizedEmail,
-        name: body.name.trim(),
-        gravId,
-        role: body.role,
-        password: body.password,
-        verificationUrl,
-      });
+    const { rawToken, verificationUrl } = await createEmailVerification({ accountId: user._id });
+    const emailSent = await sendWelcomeRegistrationEmail({
+      to: normalizedEmail,
+      name: body.name.trim(),
+      gravId,
+      role: body.role,
+      password: body.password,
+      verificationUrl,
+    });
 
-      if (!emailSent) {
-        await Promise.all([
-          User.deleteOne({ _id: user._id }),
-          EmailVerificationToken.deleteOne({ tokenHash: crypto.createHash('sha256').update(rawToken).digest('hex') }),
-        ]);
-        return res.status(400).json({
-          success: false,
-          message: 'প্রদত্ত ইমেইল ঠিকানায় verification ও credential email পাঠানো যায়নি। আবার চেষ্টা করুন।',
-        });
-      }
+    if (!emailSent) {
+      await Promise.all([
+        User.deleteOne({ _id: user._id }),
+        EmailVerificationToken.deleteOne({ tokenHash: crypto.createHash('sha256').update(rawToken).digest('hex') }),
+      ]);
+      return res.status(400).json({
+        success: false,
+        message: 'প্রদত্ত ইমেইল ঠিকানায় verification ও credential email পাঠানো যায়নি। আবার চেষ্টা করুন।',
+      });
     }
 
     await AuditLog.create({
