@@ -19,6 +19,7 @@ import {
 } from '../services/emailService';
 import { ROLES, getEffectivePermissions } from '../types/roles';
 import { AuthenticatedRequest } from '../middleware/auth';
+import { SequenceCounter } from '../models/SequenceCounter';
 
 // Validation Schemas
 export const registerSchema = z.object({
@@ -62,31 +63,19 @@ export const generateUniquegravId = async (): Promise<string> => {
   const mm = String(now.getMonth() + 1).padStart(2, '0');
   const dd = String(now.getDate()).padStart(2, '0');
   const prefix = `${yy}${mm}${dd}`; // e.g. "261024"
+  const existingLatest = await User.findOne({ gravId: new RegExp(`^${prefix}(\\d{3})$`) })
+    .sort({ gravId: -1 })
+    .select('gravId')
+    .lean();
+  const existingSequence = existingLatest?.gravId ? Number(existingLatest.gravId.slice(-3)) : 0;
 
-  // Find users created with this prefix to determine next sequence number
-  const regex = new RegExp(`^${prefix}(\\d{3})$`);
-  const todaysUsers = await User.find({ gravId: regex }).select('gravId').sort({ gravId: -1 }).limit(1);
+  const counter = await SequenceCounter.findOneAndUpdate(
+    { key: `gravId:${prefix}` },
+    { $max: { sequence: existingSequence }, $inc: { sequence: 1 } },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  ).lean();
 
-  let nextSeq = 1;
-  if (todaysUsers.length > 0 && todaysUsers[0].gravId) {
-    const lastSeqStr = todaysUsers[0].gravId.slice(-3);
-    const lastSeqNum = parseInt(lastSeqStr, 10);
-    if (!isNaN(lastSeqNum)) {
-      nextSeq = lastSeqNum + 1;
-    }
-  }
-
-  let candidateId = `${prefix}${String(nextSeq).padStart(3, '0')}`;
-  // Ensure uniqueness in case of race condition
-  let attempts = 0;
-  while (await User.exists({ gravId: candidateId })) {
-    nextSeq++;
-    candidateId = `${prefix}${String(nextSeq).padStart(3, '0')}`;
-    attempts++;
-    if (attempts > 100) break;
-  }
-
-  return candidateId;
+  return `${prefix}${String(counter.sequence).padStart(3, '0')}`;
 };
 
 /**
