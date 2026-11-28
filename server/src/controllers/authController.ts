@@ -63,15 +63,9 @@ export const generateUniquegravId = async (): Promise<string> => {
   const mm = String(now.getMonth() + 1).padStart(2, '0');
   const dd = String(now.getDate()).padStart(2, '0');
   const prefix = `${yy}${mm}${dd}`; // e.g. "261024"
-  const existingLatest = await User.findOne({ gravId: new RegExp(`^${prefix}(\\d{3})$`) })
-    .sort({ gravId: -1 })
-    .select('gravId')
-    .lean();
-  const existingSequence = existingLatest?.gravId ? Number(existingLatest.gravId.slice(-3)) : 0;
-
   const counter = await SequenceCounter.findOneAndUpdate(
     { key: `gravId:${prefix}` },
-    { $max: { sequence: existingSequence }, $inc: { sequence: 1 } },
+    { $inc: { sequence: 1 } },
     { upsert: true, new: true, setDefaultsOnInsert: true }
   ).lean();
 
