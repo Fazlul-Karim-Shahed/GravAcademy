@@ -120,6 +120,7 @@ export const register = async (req: Request, res: Response) => {
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
 
+    const skipEmailVerification = process.env.SKIP_EMAIL_VERIFICATION === 'true';
     // Public signups remain unusable until the owner confirms the email link.
     const user = await User.create({
       gravId,
@@ -128,26 +129,28 @@ export const register = async (req: Request, res: Response) => {
       passwordHash,
       phone: phone && phone.trim() ? phone.trim() : undefined,
       role: ROLES.STUDENT,
-      status: 'pending_verification',
-      emailVerified: false,
+      status: skipEmailVerification ? 'active' : 'pending_verification',
+      emailVerified: skipEmailVerification,
     });
 
-    const { rawToken, verificationUrl } = await createEmailVerification({ accountId: user._id });
-    const emailSent = await sendWelcomeRegistrationEmail({
-      to: normalizedEmail,
-      name: name.trim(),
-      gravId,
-      verificationUrl,
-    });
-    if (!emailSent) {
-      await Promise.all([
-        User.deleteOne({ _id: user._id }),
-        EmailVerificationToken.deleteOne({ tokenHash: crypto.createHash('sha256').update(rawToken).digest('hex') }),
-      ]);
-      return res.status(400).json({
-        success: false,
-        message: 'এই ইমেইল ঠিকানায় verification link পাঠানো যায়নি। ইমেইলটি যাচাই করে আবার চেষ্টা করুন।',
+    if (!skipEmailVerification) {
+      const { rawToken, verificationUrl } = await createEmailVerification({ accountId: user._id });
+      const emailSent = await sendWelcomeRegistrationEmail({
+        to: normalizedEmail,
+        name: name.trim(),
+        gravId,
+        verificationUrl,
       });
+      if (!emailSent) {
+        await Promise.all([
+          User.deleteOne({ _id: user._id }),
+          EmailVerificationToken.deleteOne({ tokenHash: crypto.createHash('sha256').update(rawToken).digest('hex') }),
+        ]);
+        return res.status(400).json({
+          success: false,
+          message: 'এই ইমেইল ঠিকানায় verification link পাঠানো যায়নি। ইমেইলটি যাচাই করে আবার চেষ্টা করুন।',
+        });
+      }
     }
 
     await AuditLog.create({
