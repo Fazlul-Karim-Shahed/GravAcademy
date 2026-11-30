@@ -133,18 +133,24 @@ export const createAcademicClass = async (req: AuthenticatedRequest, res: Respon
 
     const generatedSlug = slug?.trim() || trimmedName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-    const academicClass = await AcademicClass.create({
-      name: trimmedName,
-      slug: generatedSlug,
-      order: order ?? 0,
-      description: description || '',
-      subtitle: subtitle || '',
-      heroBannerUrl: heroBannerUrl || '',
-      curriculumHighlights: Array.isArray(curriculumHighlights) ? curriculumHighlights : [],
-      features: Array.isArray(features) ? features : [],
-      faqs: Array.isArray(faqs) ? faqs : [],
-      subjects: Array.isArray(subjects) && subjects.length > 0 ? subjects : [],
-    });
+    let academicClass;
+    try {
+      academicClass = await AcademicClass.create({
+        name: trimmedName,
+        slug: generatedSlug,
+        order: order ?? 0,
+        description: description || '',
+        subtitle: subtitle || '',
+        heroBannerUrl: heroBannerUrl || '',
+        curriculumHighlights: Array.isArray(curriculumHighlights) ? curriculumHighlights : [],
+        features: Array.isArray(features) ? features : [],
+        faqs: Array.isArray(faqs) ? faqs : [],
+        subjects: Array.isArray(subjects) && subjects.length > 0 ? subjects : [],
+      });
+    } catch (error: any) {
+      if (error?.code === 11000) return res.status(409).json({ success: false, message: `Class "${trimmedName}" ইতিমধ্যে তৈরি হয়েছে।` });
+      throw error;
+    }
     clearPublicCache('classes:');
 
     await AuditLog.create({

@@ -145,10 +145,17 @@ export const createCourse = async (req: AuthenticatedRequest, res: Response) => 
       slug = `${baseSlug}-${counter++}`;
     }
 
-    const course = await Course.create({
-      ...data,
-      slug,
-    });
+    let course;
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      try {
+        course = await Course.create({ ...data, slug });
+        break;
+      } catch (error: any) {
+        if (error?.code !== 11000) throw error;
+        slug = `${baseSlug}-${counter++}`;
+      }
+    }
+    if (!course) return res.status(409).json({ success: false, message: 'একই সময়ে একই কোর্স তৈরি হয়েছে। আবার চেষ্টা করুন।' });
     clearPublicCache('courses:');
 
     await AuditLog.create({

@@ -493,7 +493,14 @@ export const getStudentExamQuestions = async (req: AuthenticatedRequest, res: Re
       }
       let activeAttempt = await ExamAttempt.findOne({ examId: exam._id, gravId: user!.gravId, status: 'in_progress' }).sort({ startedAt: -1 });
       if (!activeAttempt) {
-        activeAttempt = await ExamAttempt.create({ gravId: user!.gravId, examId: exam._id, batchId: exam.batchId, status: 'in_progress' });
+        try {
+          activeAttempt = await ExamAttempt.create({ gravId: user!.gravId, examId: exam._id, batchId: exam.batchId, status: 'in_progress' });
+        } catch (createError: any) {
+          // Another tab may have created it between the read and insert.
+          if (createError?.code !== 11000) throw createError;
+          activeAttempt = await ExamAttempt.findOne({ examId: exam._id, gravId: user!.gravId, status: 'in_progress' }).sort({ startedAt: -1 });
+          if (!activeAttempt) throw createError;
+        }
       }
       attemptStartedAt = activeAttempt.startedAt;
       const durationEndsAt = new Date(attemptStartedAt.getTime() + exam.durationMinutes * 60 * 1000);

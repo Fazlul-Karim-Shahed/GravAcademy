@@ -216,5 +216,11 @@ const ExamAttemptSchema = new Schema<IExamAttempt>(
 );
 
 ExamAttemptSchema.index({ gravId: 1, examId: 1 });
+// A student may have historical attempts, but only one live attempt for an
+// exam. This closes the check-then-create race when two tabs open together.
+ExamAttemptSchema.index(
+  { gravId: 1, examId: 1, status: 1 },
+  { unique: true, partialFilterExpression: { status: 'in_progress' }, name: 'one_active_attempt_per_student_exam' }
+);
 
 export const ExamAttempt = mongoose.model<IExamAttempt>('ExamAttempt', ExamAttemptSchema);
