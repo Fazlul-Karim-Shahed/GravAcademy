@@ -9,6 +9,20 @@ import { Course } from '../models/Course';
 import { hasActiveStudentBatchAccess } from '../services/batchAccessService';
 import { classroomLink, dispatchNotification, formatDate, notifyBatchStudents } from '../services/classroomNotificationService';
 
+// Prevent duplicate emails when two update requests for the same live class
+// arrive together. PM2 currently runs this API as a single forked process.
+const recentLiveClassNotifications = new Map<string, number>();
+const dispatchLiveClassNotification = (key: string, work: Promise<unknown>) => {
+  const now = Date.now();
+  const last = recentLiveClassNotifications.get(key) || 0;
+  if (now - last < 60_000) return;
+  recentLiveClassNotifications.set(key, now);
+  dispatchNotification(work);
+  setTimeout(() => {
+    if (recentLiveClassNotifications.get(key) === now) recentLiveClassNotifications.delete(key);
+  }, 60_000).unref?.();
+};
+
 /** Issue no token here: this proves that the signed-in person may join a batch room. */
 export const authorizeClassroomLiveJoin = async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -179,11 +193,11 @@ export const updateLiveClass = async (req: AuthenticatedRequest, res: Response) 
     }
     if (previous && !liveClass.isFreePublic && liveClass.batchId && liveClass.isPublished &&
       (!previous.isPublished || previous.startTime.getTime() !== liveClass.startTime.getTime())) {
-      dispatchNotification(notifyBatchStudents(liveClass.batchId.toString(), `লাইভ ক্লাসের সময় ${previous.isPublished ? 'পরিবর্তন' : 'প্রকাশ'}: ${liveClass.title}`,
+      dispatchLiveClassNotification(`${id}:published:${liveClass.startTime.getTime()}`, notifyBatchStudents(liveClass.batchId.toString(), `লাইভ ক্লাসের সময় ${previous.isPublished ? 'পরিবর্তন' : 'প্রকাশ'}: ${liveClass.title}`,
         `নতুন সময়: ${formatDate(liveClass.startTime)}\n${classroomLink(liveClass.batchId.toString())}`));
     }
     if (previous?.isPublished && !liveClass.isPublished && !liveClass.isFreePublic && liveClass.batchId) {
-      dispatchNotification(notifyBatchStudents(liveClass.batchId.toString(), `লাইভ ক্লাস বাতিল: ${liveClass.title}`,
+      dispatchLiveClassNotification(`${id}:cancelled`, notifyBatchStudents(liveClass.batchId.toString(), `লাইভ ক্লাস বাতিল: ${liveClass.title}`,
         `${formatDate(previous.startTime)}-এর লাইভ ক্লাস বাতিল করা হয়েছে।\n${classroomLink(liveClass.batchId.toString())}`));
     }
     return res.status(200).json({
