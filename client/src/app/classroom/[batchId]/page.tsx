@@ -464,15 +464,28 @@ export default function BatchClassroomPage({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setIsJitsiOpen(true)}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-xs font-black text-white transition-colors hover:bg-emerald-700"
-                title="সরাসরি লাইভ ক্লাসে যুক্ত হোন"
-              >
-                <Video className="w-4 h-4" />
-                <span>লাইভ</span>
-              </button>
+              {batch.meetingUrl ? (
+                <a
+                  href={batch.meetingUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-xs font-black text-white transition-colors hover:bg-emerald-700"
+                  title="Google Meet-এ যোগ দিন"
+                >
+                  <Video className="w-4 h-4" />
+                  <span>লাইভ ক্লাসে যোগ দিন</span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setIsJitsiOpen(true)}
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-xs font-black text-white transition-colors hover:bg-emerald-700"
+                  title="সরাসরি লাইভ ক্লাসে যুক্ত হোন"
+                >
+                  <Video className="w-4 h-4" />
+                  <span>লাইভ</span>
+                </button>
+              )}
 
               <Link
                 href={`/classroom/${batchId}/exams`}

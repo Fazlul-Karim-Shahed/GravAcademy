@@ -7,6 +7,7 @@ import { Module, Section, Lesson } from '../models/ContentHierarchy';
 import { FileAsset } from '../models/FileAsset';
 import { AuditLog } from '../models/AuditLog';
 import { AuthenticatedRequest } from '../middleware/auth';
+import { createGoogleMeetSpace } from '../services/googleMeetService';
 import { getEffectivePermissions, PERMISSIONS } from '../types/roles';
 
 import { Enrollment } from '../models/Enrollment';
@@ -261,6 +262,20 @@ export const createBatch = async (req: AuthenticatedRequest, res: Response) => {
       weeklySchedule: Array.isArray(weeklySchedule) ? weeklySchedule : [],
       sourceBatchId: copyFromBatchId ? new mongoose.Types.ObjectId(copyFromBatchId) : undefined,
     });
+
+    // Give every batch its own persistent Meet room. A manually supplied URL
+    // remains authoritative; if Google is temporarily unavailable the batch
+    // is still created and the admin can retry/update the link later.
+    if (!finalMeetingUrl) {
+      try {
+        const meetSpace = await createGoogleMeetSpace();
+        newBatch.meetingUrl = meetSpace.meetingUri;
+        newBatch.googleMeetSpaceName = meetSpace.spaceName;
+        await newBatch.save();
+      } catch (meetError) {
+        console.warn('[Google Meet] Batch room creation skipped:', meetError instanceof Error ? meetError.message : meetError);
+      }
+    }
 
     // 2. If copyFromBatchId is provided, perform deep independent duplication
     if (copyFromBatchId) {
