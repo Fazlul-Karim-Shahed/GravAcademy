@@ -98,18 +98,20 @@ export const collectPayment = async (req: AuthenticatedRequest, res: Response) =
       }
     }
 
-    // Calculate previous payments for this batch/enrollment
-    let previousPaid = 0;
-    if (batchId) {
-      const pastPayments = await Payment.find({
-        gravId,
-        batchId,
-        status: 'completed',
-      });
-      previousPaid = pastPayments.reduce((acc, p) => acc + (p.amountPaid || 0), 0);
+    // Atomically reserve this payment amount on the enrollment. A plain
+    // read-then-save allows two admins collecting at the same time to both
+    // calculate the same previousPaid value.
+    let totalPaidNow = amountPaid;
+    if (batchId && enrollment) {
+      const updatedEnrollment = await Enrollment.findOneAndUpdate(
+        { _id: enrollment._id },
+        { $inc: { paymentFee: amountPaid } },
+        { new: true }
+      );
+      if (!updatedEnrollment) return res.status(409).json({ success: false, message: 'Enrollmentটি পরিবর্তিত হয়েছে। আবার চেষ্টা করুন।' });
+      enrollment = updatedEnrollment;
+      totalPaidNow = updatedEnrollment.paymentFee;
     }
-
-    const totalPaidNow = previousPaid + amountPaid;
     dueAmount = Math.max(0, totalFee - totalPaidNow);
 
     const receiptNo = await generateReceiptNumber();
@@ -136,7 +138,6 @@ export const collectPayment = async (req: AuthenticatedRequest, res: Response) =
 
     // Update enrollment paymentStatus & paymentFee if batch enrollment exists
     if (enrollment) {
-      enrollment.paymentFee = totalPaidNow;
       if (totalPaidNow >= totalFee && totalFee > 0) {
         enrollment.paymentStatus = 'paid';
       } else if (totalPaidNow > 0) {

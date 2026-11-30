@@ -6,8 +6,19 @@ import { Batch } from '../models/Batch';
 import { Course } from '../models/Course';
 import { AuthenticatedRequest } from '../middleware/auth';
 import { getEffectivePermissions, PERMISSIONS } from '../types/roles';
+import { SequenceCounter } from '../models/SequenceCounter';
 
 const isAdminRole = (role?: string) => role === 'admin' || role === 'superadmin';
+
+const nextContentOrder = async (key: string, currentCount: number) => {
+  try {
+    await SequenceCounter.create({ key, sequence: Math.max(0, currentCount - 1) });
+  } catch (error: any) {
+    if (error?.code !== 11000) throw error;
+  }
+  const counter = await SequenceCounter.findOneAndUpdate({ key }, { $inc: { sequence: 1 } }, { new: true });
+  return counter?.sequence ?? currentCount;
+};
 
 const teacherCanManageBatch = async (req: AuthenticatedRequest, batchId: string) => {
   const user = req.user;
@@ -40,7 +51,7 @@ export const createModule = async (req: AuthenticatedRequest, res: Response) => 
     const module = await Module.create({
       batchId,
       title,
-      order: order !== undefined ? order : maxOrder,
+      order: order !== undefined ? order : await nextContentOrder(`content:module:${batchId}`, maxOrder),
       isPublished: isPublished !== undefined ? isPublished : true,
     });
 
@@ -94,7 +105,7 @@ export const createSection = async (req: AuthenticatedRequest, res: Response) =>
       batchId,
       moduleId,
       title,
-      order: order !== undefined ? order : maxOrder,
+      order: order !== undefined ? order : await nextContentOrder(`content:section:${moduleId}`, maxOrder),
     });
 
     return res.status(201).json({ success: true, data: section });
@@ -160,7 +171,7 @@ export const createLesson = async (req: AuthenticatedRequest, res: Response) => 
       moduleId,
       sectionId,
       title,
-      order: order !== undefined ? order : maxOrder,
+      order: order !== undefined ? order : await nextContentOrder(`content:lesson:${moduleId}`, maxOrder),
       description: description || '',
       youtubeVideoId,
       resources: resources || [],

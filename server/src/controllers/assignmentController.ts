@@ -449,7 +449,30 @@ export const submitAssignment = async (req: AuthenticatedRequest, res: Response)
       submission.status = 'submitted';
     }
 
-    await submission.save();
+    try {
+      await submission.save();
+    } catch (error: any) {
+      if (error?.code !== 11000) throw error;
+      // Another tab created the single allowed record between find and save.
+      const concurrent = await AssignmentSubmission.findOne({ assignmentId: assignment._id, gravId: user.gravId });
+      if (!concurrent) throw error;
+      if (concurrent.isEvaluated && concurrent.status !== 'resubmit_requested') {
+        return res.status(400).json({ success: false, message: 'This assignment has already been evaluated and finalized by the teacher.' });
+      }
+      concurrent.submissionText = data.submissionText || concurrent.submissionText;
+      concurrent.fileUrl = data.fileUrl || concurrent.fileUrl;
+      concurrent.fileName = data.fileName || concurrent.fileName;
+      concurrent.submittedAt = now;
+      concurrent.isLate = isOverdue;
+      concurrent.isEvaluated = false;
+      concurrent.score = undefined;
+      concurrent.rawScore = undefined;
+      concurrent.evaluatedBy = undefined;
+      concurrent.evaluatedAt = undefined;
+      concurrent.status = 'submitted';
+      await concurrent.save();
+      submission = concurrent;
+    }
 
     dispatchNotification(notifyStudent(user.gravId, `অ্যাসাইনমেন্ট জমা হয়েছে: ${assignment.title}`,
       `আপনার "${assignment.title}" অ্যাসাইনমেন্ট জমা হয়েছে।\n${classroomLink(assignment.batchId.toString(), `/assignments/${assignment._id}`)}`));
