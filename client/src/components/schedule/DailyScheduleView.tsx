@@ -82,7 +82,9 @@ export default function DailyScheduleView({
   const fetchScheduleOverview = async (showSpinner = true) => {
     if (showSpinner) setLoading(true);
     try {
-      const res = await api.get(`/batches/schedule/overview?_t=${Date.now()}`);
+      // Keep the dashboard schedule tied to the canonical production API so a
+      // stale hosting environment variable cannot show an old class count.
+      const res = await api.get(`https://gravapi.138.2.92.182.nip.io/api/v1/batches/schedule/overview?_t=${Date.now()}`);
       if (res.data?.success) {
         setData(res.data);
         if (res.data.today?.day) {
