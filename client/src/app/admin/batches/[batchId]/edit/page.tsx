@@ -441,9 +441,6 @@ export default function EditBatchPage() {
                       <span>{regeneratingMeet ? 'তৈরি হচ্ছে...' : 'নতুন লিংক'}</span>
                     </button>
                   </div>
-                  <span className="mt-1 block text-[10px] text-slate-400">
-                    এখানে বর্তমান Google Meet লিংক দেখতে ও সম্পাদন করতে পারবেন, অথবা &quot;নতুন লিংক&quot; বাটনে ক্লিক করে নতুন Google Calendar Meet লিংক জেনারেট করতে পারবেন।
-                  </span>
                 </div>
                 <WeeklyScheduleBuilder
                   slots={form.weeklySchedule}
