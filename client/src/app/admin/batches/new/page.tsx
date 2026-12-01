@@ -49,6 +49,9 @@ const todayInDhaka = () =>
     day: '2-digit',
   }).format(new Date());
 
+const normalizeClassLabel = (value?: string) =>
+  (value || '').trim().toLowerCase().replace(/\s+academic\s+program\s*$/i, '');
+
 function CreateBatchContent() {
   const router = useRouter();
   const { user } = useAuth();
@@ -151,7 +154,7 @@ function CreateBatchContent() {
   const availableClasses = academicClasses.map((item) => item.name);
 
   const filteredCourses = courses.filter((c) => {
-    const matchClass = selectedClass === 'All' || c.gradeLevel === selectedClass;
+    const matchClass = selectedClass === 'All' || normalizeClassLabel(c.gradeLevel) === normalizeClassLabel(selectedClass);
     const matchSubject = selectedSubject === 'All' || c.subject === selectedSubject;
     return matchClass && matchSubject;
   });
@@ -159,7 +162,7 @@ function CreateBatchContent() {
   const availableSubjects = Array.from(
     new Set(
       courses
-        .filter((c) => selectedClass === 'All' || c.gradeLevel === selectedClass)
+        .filter((c) => selectedClass === 'All' || normalizeClassLabel(c.gradeLevel) === normalizeClassLabel(selectedClass))
         .map((c) => c.subject)
         .filter(Boolean)
     )

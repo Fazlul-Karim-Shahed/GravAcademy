@@ -44,6 +44,9 @@ const todayInDhaka = () =>
     day: '2-digit',
   }).format(new Date());
 
+const normalizeClassLabel = (value?: string) =>
+  (value || '').trim().toLowerCase().replace(/\s+academic\s+program\s*$/i, '');
+
 export default function EditBatchPage() {
   const router = useRouter();
   const batchesHref = usePathname().startsWith('/employee/') ? '/employee/batches' : '/admin/batches';
@@ -135,7 +138,7 @@ export default function EditBatchPage() {
 
   const filteredCourses = courses.filter((c) => {
     if (selectedClass === 'All') return true;
-    return c.gradeLevel === selectedClass;
+    return normalizeClassLabel(c.gradeLevel) === normalizeClassLabel(selectedClass);
   });
 
   const handleSubmit = async (e: React.FormEvent) => {
