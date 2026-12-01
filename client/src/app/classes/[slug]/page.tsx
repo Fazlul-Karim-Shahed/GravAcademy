@@ -90,10 +90,6 @@ export default function DedicatedClassPage() {
   const className = academicClass?.name || 'Class';
   const shortLabel = className.replace(/\s+academic\s+program\s*$/i, '').trim() || className;
   const hasProgramSuffix = /\bacademic\s+program\b/i.test(className);
-  const subtitleText =
-    academicClass?.subtitle ||
-    academicClass?.description ||
-    'শ্রেণিভিত্তিক সেরা শিক্ষক ও লাইভ মেন্টরশিপের মাধ্যমে পরিকল্পিত পূর্ণাঙ্গ একাডেমিক প্রস্তুতি।';
 
   return (
     <main className="ga-page ga-public-page ga-modern-page bg-slate-50 text-slate-950 dark:bg-[#090b10] dark:text-slate-100 pb-20">
@@ -123,9 +119,6 @@ export default function DedicatedClassPage() {
                   shortLabel
                 )}
               </h1>
-              <p className="mt-2.5 max-w-2xl text-sm font-medium leading-7 text-slate-600 dark:text-slate-400 sm:text-base">
-                {subtitleText}
-              </p>
             </div>
 
             <label className="group relative block">
