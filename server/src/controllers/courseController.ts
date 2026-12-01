@@ -69,6 +69,8 @@ export const createCourseSchema = z.object({
   })).max(2).optional().default([]),
 });
 
+const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 /**
  * List Courses (with filters for grade, subject, status)
  */
@@ -77,12 +79,29 @@ export const getCourses = async (req: Request, res: Response) => {
     const { gradeLevel, subject, isPublished, search } = req.query;
     const filter: any = {};
 
-    if (gradeLevel) filter.gradeLevel = gradeLevel;
+    if (gradeLevel && String(gradeLevel).trim().toLowerCase() !== 'all') {
+      const normalizedGrade = String(gradeLevel)
+        .trim()
+        .replace(/\s+academic\s+program\s*$/i, '')
+        .trim();
+      if (normalizedGrade) {
+        filter.gradeLevel = {
+          $regex: new RegExp(`^${escapeRegex(normalizedGrade)}(\\s+academic\\s+program)?$`, 'i'),
+        };
+      }
+    }
     if (subject) filter.subject = subject;
     if (isPublished !== undefined) filter.isPublished = isPublished === 'true';
 
-    if (search) {
-      filter.$text = { $search: search as string };
+    const trimmedSearch = typeof search === 'string' ? search.trim() : '';
+    if (trimmedSearch) {
+      const searchRegex = new RegExp(escapeRegex(trimmedSearch), 'i');
+      filter.$or = [
+        { title: searchRegex },
+        { subject: searchRegex },
+        { gradeLevel: searchRegex },
+        { description: searchRegex },
+      ];
     }
 
     const courses = await getCached(`courses:list:${req.originalUrl}`, () => Course.find(filter)
