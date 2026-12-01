@@ -590,8 +590,20 @@ export const getScheduleOverview = async (req: AuthenticatedRequest, res: Respon
       timeZone: 'Asia/Dhaka',
       weekday: 'long',
     }).format(new Date()).toLowerCase();
+    const todayDate = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Dhaka',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
 
-    const todayClasses = scheduleByDay[todayName] || [];
+    const todayClasses = (scheduleByDay[todayName] || []).filter((item) => {
+      const batch = batches.find((candidate) => candidate._id.toString() === item.batchId.toString());
+      if (!batch) return false;
+      const startDate = batch.startDate ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date(batch.startDate)) : '';
+      const endDate = batch.endDate ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date(batch.endDate)) : '';
+      return (!startDate || todayDate >= startDate) && (!endDate || todayDate <= endDate);
+    });
 
     if (day && typeof day === 'string' && scheduleByDay[day.toLowerCase()]) {
       return res.status(200).json({
