@@ -7,7 +7,12 @@ import { Module, Section, Lesson } from '../models/ContentHierarchy';
 import { FileAsset } from '../models/FileAsset';
 import { AuditLog } from '../models/AuditLog';
 import { AuthenticatedRequest } from '../middleware/auth';
-import { addGoogleMeetCohosts, createGoogleMeetSpace } from '../services/googleMeetService';
+import {
+  addGoogleMeetCohosts,
+  createCalendarMeetEvent,
+  createGoogleMeetSpace,
+  syncBatchCalendarAttendees,
+} from '../services/googleMeetService';
 import { User } from '../models/User';
 import { getEffectivePermissions, PERMISSIONS } from '../types/roles';
 
@@ -265,22 +270,36 @@ export const createBatch = async (req: AuthenticatedRequest, res: Response) => {
     });
 
     // Every batch must have a Google Meet room unless a manual Meet URL was supplied.
+    // Prefer Google Calendar Meet event (so invited staff/students can join directly
+    // with their matching Gmail) and fall back to Meet space if Calendar scope isn't enabled.
     if (!finalMeetingUrl) {
       try {
-        const meetSpace = await createGoogleMeetSpace();
-        newBatch.meetingUrl = meetSpace.meetingUri;
-        newBatch.googleMeetSpaceName = meetSpace.spaceName;
-        await newBatch.save();
-
-        const instructors = await User.find({ _id: { $in: course.instructors || [] }, role: 'teacher', status: { $nin: ['suspended', 'deactivated'] } }).select('email').lean();
-        const administrators = await User.find({ role: { $in: ['admin', 'superadmin'] }, status: { $nin: ['suspended', 'deactivated'] } }).select('email').lean();
-        const cohostEmails = [...instructors, ...administrators]
+        const teacherIds = newBatch.assignedTeachers?.length
+          ? newBatch.assignedTeachers
+          : course.instructors || [];
+        const [instructors, administrators] = await Promise.all([
+          teacherIds.length
+            ? User.find({ _id: { $in: teacherIds }, role: 'teacher', status: { $nin: ['suspended', 'deactivated'] } }).select('email').lean()
+            : Promise.resolve([]),
+          User.find({ role: { $in: ['admin', 'superadmin'] }, status: { $nin: ['suspended', 'deactivated'] } }).select('email').lean(),
+        ]);
+        const staffEmails = [...instructors, ...administrators]
           .map((user) => user.email)
           .filter((email): email is string => Boolean(email));
-        if (cohostEmails.length) {
-          const added = await addGoogleMeetCohosts(meetSpace.spaceName, cohostEmails);
-          if (added < cohostEmails.length) {
-            console.warn(`[Google Meet] ${cohostEmails.length - added} co-host email(s) could not be added; room remains usable`);
+
+        try {
+          const calMeet = await createCalendarMeetEvent(newBatch.name, staffEmails, newBatch.startDate);
+          newBatch.meetingUrl = calMeet.meetingUri;
+          newBatch.googleCalendarEventId = calMeet.eventId;
+          await newBatch.save();
+        } catch (calError) {
+          console.warn('[Google Calendar] Falling back to Meet space:', calError instanceof Error ? calError.message : calError);
+          const meetSpace = await createGoogleMeetSpace();
+          newBatch.meetingUrl = meetSpace.meetingUri;
+          newBatch.googleMeetSpaceName = meetSpace.spaceName;
+          await newBatch.save();
+          if (staffEmails.length) {
+            void addGoogleMeetCohosts(meetSpace.spaceName, staffEmails);
           }
         }
       } catch (meetError) {
@@ -445,6 +464,9 @@ export const updateBatch = async (req: AuthenticatedRequest, res: Response) => {
     if (status !== undefined) batch.status = status;
     else if (previousStartDate !== startDate) batch.status = startDate > today ? 'upcoming' : 'active';
     await batch.save();
+    if (batch.googleCalendarEventId) {
+      void syncBatchCalendarAttendees(batch._id.toString());
+    }
 
     return res.status(200).json({
       success: true,

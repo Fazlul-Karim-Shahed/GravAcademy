@@ -27,6 +27,7 @@ export interface IBatch extends Document {
   weeklySchedule?: IScheduleSlot[];
   meetingUrl?: string; // Auto-generated or custom Google Meet link for batch classes
   googleMeetSpaceName?: string;
+  googleCalendarEventId?: string;
   sourceBatchId?: mongoose.Types.ObjectId; // Tracking provenance if copied
   createdAt: Date;
   updatedAt: Date;
@@ -62,6 +63,7 @@ const BatchSchema = new Schema<IBatch>(
     scheduleText: { type: String, trim: true },
     meetingUrl: { type: String, trim: true },
     googleMeetSpaceName: { type: String, trim: true },
+    googleCalendarEventId: { type: String, trim: true },
     weeklySchedule: [
       {
         day: {

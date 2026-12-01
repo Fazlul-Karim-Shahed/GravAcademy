@@ -15,6 +15,7 @@ import { EmailVerificationToken } from '../models/EmailVerificationToken';
 import { generateUniquegravId } from './authController';
 import { generateReceiptNumber } from './financeController';
 import { ROLES } from '../types/roles';
+import { syncBatchCalendarAttendees } from '../services/googleMeetService';
 import {
   sendEnrollmentRequestReceivedEmail,
   sendWelcomeRegistrationEmail,
@@ -173,6 +174,8 @@ export const enrollInBatch = async (req: AuthenticatedRequest, res: Response) =>
       status: 'enrolled',
       enrolledAt: new Date(),
     });
+
+    void syncBatchCalendarAttendees(batch._id.toString());
 
     return res.status(201).json({
       success: true,
@@ -513,6 +516,8 @@ export const approveEnrollmentRequest = async (req: AuthenticatedRequest, res: R
         batchName: batch.name,
       });
     }
+
+    void syncBatchCalendarAttendees(request.batchId.toString());
 
     return res.json({
       success: true,
@@ -994,6 +999,8 @@ export const adminAdmitStudent = async (req: AuthenticatedRequest, res: Response
       console.error('Failed to create initial Payment record:', payErr);
     }
 
+    void syncBatchCalendarAttendees(batch._id.toString());
+
     return res.status(201).json({
       success: true,
       message: 'অভিনন্দন! শিক্ষার্থীকে সফলভাবে ব্যাচে ভর্তি করানো হয়েছে।',
@@ -1157,6 +1164,7 @@ export const removeStudentFromBatch = async (req: AuthenticatedRequest, res: Res
     await Batch.findByIdAndUpdate(targetBatchId, {
       $inc: { currentStudents: -1 },
     });
+    void syncBatchCalendarAttendees(targetBatchId.toString());
 
     return res.status(200).json({
       success: true,
@@ -1280,6 +1288,8 @@ export const shiftStudentBatch = async (req: AuthenticatedRequest, res: Response
     // Update batch capacities
     await Batch.findByIdAndUpdate(oldBatchId, { $inc: { currentStudents: -1 } });
     await Batch.findByIdAndUpdate(targetBatch._id, { $inc: { currentStudents: 1 } });
+    void syncBatchCalendarAttendees(oldBatchId.toString());
+    void syncBatchCalendarAttendees(targetBatch._id.toString());
 
     return res.status(200).json({
       success: true,
