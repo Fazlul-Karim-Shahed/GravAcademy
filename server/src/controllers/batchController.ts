@@ -556,7 +556,20 @@ export const getScheduleOverview = async (req: AuthenticatedRequest, res: Respon
       friday: [],
     };
 
-    batches.forEach((b) => {
+    const todayDate = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Dhaka',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+
+    const activeTodayBatches = batches.filter((b) => {
+      const startDate = b.startDate ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date(b.startDate)) : '';
+      const endDate = b.endDate ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date(b.endDate)) : '';
+      return (!startDate || todayDate >= startDate) && (!endDate || todayDate <= endDate);
+    });
+
+    activeTodayBatches.forEach((b) => {
       if (Array.isArray(b.weeklySchedule) && b.weeklySchedule.length > 0) {
         b.weeklySchedule.forEach((slot) => {
           const d = slot.day.toLowerCase();
@@ -590,20 +603,8 @@ export const getScheduleOverview = async (req: AuthenticatedRequest, res: Respon
       timeZone: 'Asia/Dhaka',
       weekday: 'long',
     }).format(new Date()).toLowerCase();
-    const todayDate = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Asia/Dhaka',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(new Date());
 
-    const todayClasses = (scheduleByDay[todayName] || []).filter((item) => {
-      const batch = batches.find((candidate) => candidate._id.toString() === item.batchId.toString());
-      if (!batch) return false;
-      const startDate = batch.startDate ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date(batch.startDate)) : '';
-      const endDate = batch.endDate ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date(batch.endDate)) : '';
-      return (!startDate || todayDate >= startDate) && (!endDate || todayDate <= endDate);
-    });
+    const todayClasses = scheduleByDay[todayName] || [];
 
     if (day && typeof day === 'string' && scheduleByDay[day.toLowerCase()]) {
       return res.status(200).json({
