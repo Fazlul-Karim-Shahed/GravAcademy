@@ -102,9 +102,10 @@ export const syncBatchCalendarAttendees = async (batchId: string): Promise<void>
     if (!batch?.googleCalendarEventId) return;
 
     const course = await Course.findById(batch.courseId).select('instructors').lean();
-    const teacherIds = batch.assignedTeachers?.length
-      ? batch.assignedTeachers
-      : course?.instructors || [];
+    const teacherIds = [
+      ...(batch.assignedTeachers || []),
+      ...(course?.instructors || []),
+    ];
 
     const [teachers, admins, enrollments] = await Promise.all([
       teacherIds.length

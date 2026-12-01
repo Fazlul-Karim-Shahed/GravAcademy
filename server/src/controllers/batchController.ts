@@ -274,9 +274,10 @@ export const createBatch = async (req: AuthenticatedRequest, res: Response) => {
     // with their matching Gmail) and fall back to Meet space if Calendar scope isn't enabled.
     if (!finalMeetingUrl) {
       try {
-        const teacherIds = newBatch.assignedTeachers?.length
-          ? newBatch.assignedTeachers
-          : course.instructors || [];
+        const teacherIds = [
+          ...(newBatch.assignedTeachers || []),
+          ...(course.instructors || []),
+        ];
         const [instructors, administrators] = await Promise.all([
           teacherIds.length
             ? User.find({ _id: { $in: teacherIds }, role: 'teacher', status: { $nin: ['suspended', 'deactivated'] } }).select('email').lean()
