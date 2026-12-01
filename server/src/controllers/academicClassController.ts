@@ -5,6 +5,7 @@ import { Course } from '../models/Course';
 import { AuthenticatedRequest } from '../middleware/auth';
 import { AuditLog } from '../models/AuditLog';
 import { clearPublicCache, getCached } from '../services/publicCache';
+import { buildGradeLevelFilter } from '../utils/gradeLevel';
 
 export const createClassSchema = z.object({
   name: z.string().min(1, 'Class name is required').max(80),
@@ -88,8 +89,9 @@ export const getClassByIdOrSlug = async (req: Request, res: Response) => {
     if (!academicClass) return null;
 
     // Also fetch courses belonging to this class
+    const gradeFilter = buildGradeLevelFilter(academicClass.name);
     const courses = await Course.find({
-      gradeLevel: academicClass.name,
+      gradeLevel: gradeFilter || academicClass.name,
       isPublished: true,
     }).populate('instructors', 'name email avatar');
 
@@ -234,8 +236,9 @@ export const updateAcademicClass = async (req: AuthenticatedRequest, res: Respon
 
     // Cascade update to all Courses that were tagged with oldName
     if (newName !== oldName) {
+      const oldGradeFilter = buildGradeLevelFilter(oldName);
       const updateResult = await Course.updateMany(
-        { gradeLevel: oldName },
+        { gradeLevel: oldGradeFilter || oldName },
         { $set: { gradeLevel: newName } }
       );
 
@@ -278,8 +281,9 @@ export const deleteAcademicClass = async (req: AuthenticatedRequest, res: Respon
     clearPublicCache();
 
     // Retain courses safely: re-tag them as 'Unknown'
+    const classGradeFilter = buildGradeLevelFilter(className);
     const courseUpdateResult = await Course.updateMany(
-      { gradeLevel: className },
+      { gradeLevel: classGradeFilter || className },
       { $set: { gradeLevel: 'Unknown' } }
     );
 

@@ -27,6 +27,7 @@ import {
   getSharedAcademicClasses,
   saveSharedAcademicClasses,
   AcademicClassItem as AcademicClass,
+  isSameClassLabel,
 } from '@/lib/classes';
 
 export default function AdminClassesPage() {
@@ -242,9 +243,7 @@ export default function AdminClassesPage() {
 
   // Helper to count courses linked to a class
   const getCoursesForClass = (className: string) => {
-    return courses.filter(
-      (c) => (c.gradeLevel || '').toLowerCase() === className.toLowerCase()
-    );
+    return courses.filter((c) => isSameClassLabel(c.gradeLevel, className));
   };
 
   return (

@@ -186,3 +186,21 @@ export function getClassSlug(cls: AcademicClassItem | { name: string; slug?: str
   return cls.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
+/**
+ * Normalize class/grade labels so "Class 6" and "Class 6 Academic Program" match consistently.
+ */
+export function normalizeClassLabel(value?: string): string {
+  return (value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+academic\s+program\s*$/i, '')
+    .trim();
+}
+
+export function isSameClassLabel(a?: string, b?: string): boolean {
+  const na = normalizeClassLabel(a);
+  const nb = normalizeClassLabel(b);
+  return Boolean(na && nb && na === nb);
+}
+
+

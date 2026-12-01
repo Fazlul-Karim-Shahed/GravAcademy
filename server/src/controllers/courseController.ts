@@ -7,6 +7,7 @@ import { addCalendarMonths } from '../services/batchAccessService';
 import { AuthenticatedRequest } from '../middleware/auth';
 import { AuditLog } from '../models/AuditLog';
 import { clearPublicCache, getCached } from '../services/publicCache';
+import { buildGradeLevelFilter, escapeRegex } from '../utils/gradeLevel';
 
 const courseLinkSchema = z.string().max(500).refine(
   (value) => value === '' || value.startsWith('/') || /^https?:\/\//i.test(value),
@@ -69,8 +70,6 @@ export const createCourseSchema = z.object({
   })).max(2).optional().default([]),
 });
 
-const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
 /**
  * List Courses (with filters for grade, subject, status)
  */
@@ -80,15 +79,8 @@ export const getCourses = async (req: Request, res: Response) => {
     const filter: any = {};
 
     if (gradeLevel && String(gradeLevel).trim().toLowerCase() !== 'all') {
-      const normalizedGrade = String(gradeLevel)
-        .trim()
-        .replace(/\s+academic\s+program\s*$/i, '')
-        .trim();
-      if (normalizedGrade) {
-        filter.gradeLevel = {
-          $regex: new RegExp(`^${escapeRegex(normalizedGrade)}(\\s+academic\\s+program)?$`, 'i'),
-        };
-      }
+      const gradeFilter = buildGradeLevelFilter(String(gradeLevel));
+      if (gradeFilter) filter.gradeLevel = gradeFilter;
     }
     if (subject) filter.subject = subject;
     if (isPublished !== undefined) filter.isPublished = isPublished === 'true';

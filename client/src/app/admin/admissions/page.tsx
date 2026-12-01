@@ -34,7 +34,7 @@ import {
 } from 'lucide-react';
 import { UserAvatar } from '@/components/common/UserAvatar';
 import { MoneyReceiptModal, PaymentReceiptData } from '@/components/finance/MoneyReceiptModal';
-import { getSharedAcademicClasses, AcademicClassItem } from '@/lib/classes';
+import { getSharedAcademicClasses, AcademicClassItem, isSameClassLabel } from '@/lib/classes';
 
 interface BatchItem {
   _id: string;
@@ -328,10 +328,7 @@ export default function AdminAdmissionsPage() {
     }
 
     // Match courses belonging to the selected class
-    const matchedCourses = courses.filter((c) => {
-      if (!c.gradeLevel) return false;
-      return c.gradeLevel.trim().toLowerCase() === gradeLevel.trim().toLowerCase();
-    });
+    const matchedCourses = courses.filter((c) => isSameClassLabel(c.gradeLevel, gradeLevel));
     setFilteredCourses(matchedCourses);
 
     // If currently selected course is not in the matched courses, reset course
@@ -344,7 +341,7 @@ export default function AdminAdmissionsPage() {
     const matchedBatches = allBatches.filter((b) => {
       const cId = typeof b.courseId === 'string' ? b.courseId : b.courseId?._id;
       const bGrade = typeof b.courseId === 'object' && b.courseId ? b.courseId.gradeLevel : '';
-      return (cId && matchedCourseIds.has(cId)) || (bGrade && bGrade.trim().toLowerCase() === gradeLevel.trim().toLowerCase());
+      return (cId && matchedCourseIds.has(cId)) || isSameClassLabel(bGrade, gradeLevel);
     });
     setFilteredBatches(matchedBatches);
 
@@ -358,9 +355,7 @@ export default function AdminAdmissionsPage() {
     if (!selectedCourseId) {
       // If course is deselected, fallback to batches filtered by gradeLevel
       if (gradeLevel) {
-        const matchedCourses = courses.filter(
-          (c) => c.gradeLevel && c.gradeLevel.trim().toLowerCase() === gradeLevel.trim().toLowerCase()
-        );
+        const matchedCourses = courses.filter((c) => isSameClassLabel(c.gradeLevel, gradeLevel));
         const matchedCourseIds = new Set(matchedCourses.map((c) => c._id));
         setFilteredBatches(
           allBatches.filter((b) => {

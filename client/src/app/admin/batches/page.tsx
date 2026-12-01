@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import DailyScheduleView from '@/components/schedule/DailyScheduleView';
 import { ScheduleSlot } from '@/lib/schedule';
-import { getSharedAcademicClasses, AcademicClassItem } from '@/lib/classes';
+import { getSharedAcademicClasses, AcademicClassItem, isSameClassLabel } from '@/lib/classes';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { hasPermission, PERMISSIONS } from '@/lib/permissions';
 
@@ -152,7 +152,7 @@ function AdminBatchesContent() {
   // 2. Courses filtered dynamically by selected class
   const availableCourses = React.useMemo(() => {
     if (selectedClass === 'all') return courses;
-    return courses.filter((c) => c.gradeLevel?.trim().toLowerCase() === selectedClass.trim().toLowerCase());
+    return courses.filter((c) => isSameClassLabel(c.gradeLevel, selectedClass));
   }, [courses, selectedClass]);
 
   const filteredBatches = batches.filter((b) => {
@@ -162,7 +162,7 @@ function AdminBatchesContent() {
 
     // Filter by Class
     if (selectedClass !== 'all') {
-      if (!grade || grade.trim().toLowerCase() !== selectedClass.trim().toLowerCase()) {
+      if (!isSameClassLabel(grade, selectedClass)) {
         return false;
       }
     }
