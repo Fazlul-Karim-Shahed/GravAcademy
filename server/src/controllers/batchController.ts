@@ -11,7 +11,7 @@ import {
   addGoogleMeetCohosts,
   createCalendarMeetEvent,
   createGoogleMeetSpace,
-  syncBatchCalendarAttendees,
+  syncBatchCalendarEvent,
 } from '../services/googleMeetService';
 import { User } from '../models/User';
 import { getEffectivePermissions, PERMISSIONS } from '../types/roles';
@@ -289,7 +289,13 @@ export const createBatch = async (req: AuthenticatedRequest, res: Response) => {
           .filter((email): email is string => Boolean(email));
 
         try {
-          const calMeet = await createCalendarMeetEvent(newBatch.name, staffEmails, newBatch.startDate);
+          const calMeet = await createCalendarMeetEvent(
+            newBatch.name,
+            staffEmails,
+            newBatch.startDate,
+            newBatch.endDate,
+            newBatch.weeklySchedule,
+          );
           newBatch.meetingUrl = calMeet.meetingUri;
           newBatch.googleCalendarEventId = calMeet.eventId;
           await newBatch.save();
@@ -466,7 +472,7 @@ export const updateBatch = async (req: AuthenticatedRequest, res: Response) => {
     else if (previousStartDate !== startDate) batch.status = startDate > today ? 'upcoming' : 'active';
     await batch.save();
     if (batch.googleCalendarEventId) {
-      void syncBatchCalendarAttendees(batch._id.toString());
+      void syncBatchCalendarEvent(batch._id.toString());
     }
 
     return res.status(200).json({
@@ -512,7 +518,13 @@ export const regenerateBatchMeetLink = async (req: AuthenticatedRequest, res: Re
       .filter((email): email is string => Boolean(email));
 
     try {
-      const calMeet = await createCalendarMeetEvent(batch.name, attendeeEmails, batch.startDate);
+      const calMeet = await createCalendarMeetEvent(
+        batch.name,
+        attendeeEmails,
+        batch.startDate,
+        batch.endDate,
+        batch.weeklySchedule,
+      );
       batch.meetingUrl = calMeet.meetingUri;
       batch.googleCalendarEventId = calMeet.eventId;
       batch.googleMeetSpaceName = undefined;
