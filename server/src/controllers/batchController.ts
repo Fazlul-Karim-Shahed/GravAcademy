@@ -277,7 +277,12 @@ export const createBatch = async (req: AuthenticatedRequest, res: Response) => {
         const cohostEmails = [...instructors, ...administrators]
           .map((user) => user.email)
           .filter((email): email is string => Boolean(email));
-        if (cohostEmails.length) await addGoogleMeetCohosts(meetSpace.spaceName, cohostEmails);
+        if (cohostEmails.length) {
+          const added = await addGoogleMeetCohosts(meetSpace.spaceName, cohostEmails);
+          if (added < cohostEmails.length) {
+            console.warn(`[Google Meet] ${cohostEmails.length - added} co-host email(s) could not be added; room remains usable`);
+          }
+        }
       } catch (meetError) {
         await Batch.findByIdAndDelete(newBatch._id);
         console.error('[Google Meet] Batch room creation failed:', meetError instanceof Error ? meetError.message : meetError);

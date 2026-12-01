@@ -42,6 +42,7 @@ export const addGoogleMeetCohosts = async (spaceName: string, emails: string[]) 
     if (!response.ok && response.status !== 409) throw new Error(`Failed to add ${email}: ${response.status}`);
   }));
   const failed = results.filter((result) => result.status === 'rejected').length;
-  if (failed) throw new Error(`${failed} Google Meet co-host(s) could not be added`);
-  return uniqueEmails.length;
+  // A bad/non-Google email must not prevent the Meet room itself from being
+  // created. The caller can log the count and valid members still remain.
+  return uniqueEmails.length - failed;
 };
