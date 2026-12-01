@@ -456,20 +456,29 @@ export const updateBatch = async (req: AuthenticatedRequest, res: Response) => {
       batch.assignedTeachers = req.body.assignedTeachers;
     }
 
-    const startDate = req.body.startDate;
-    if (typeof startDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(startDate) || Number.isNaN(Date.parse(`${startDate}T00:00:00.000Z`)) || new Date(`${startDate}T00:00:00.000Z`).toISOString().slice(0, 10) !== startDate) {
+    const incomingStartDate = req.body.startDate;
+    const effectiveStartDate =
+      incomingStartDate !== undefined
+        ? incomingStartDate
+        : batch.startDate?.toISOString().slice(0, 10);
+    if (
+      typeof effectiveStartDate !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(effectiveStartDate) ||
+      Number.isNaN(Date.parse(`${effectiveStartDate}T00:00:00.000Z`)) ||
+      new Date(`${effectiveStartDate}T00:00:00.000Z`).toISOString().slice(0, 10) !== effectiveStartDate
+    ) {
       return res.status(400).json({ success: false, message: 'Batch-এর শুরুর তারিখ দিতে হবে।' });
     }
     const course = await Course.findById(batch.courseId).select('durationMonths');
     if (!course) return res.status(404).json({ success: false, message: 'Course পাওয়া যায়নি।' });
     if (!course.durationMonths) return res.status(400).json({ success: false, message: 'আগে course edit করে মেয়াদ (মাস) নির্ধারণ করুন।' });
     const previousStartDate = batch.startDate?.toISOString().slice(0, 10);
-    batch.startDate = new Date(`${startDate}T00:00:00.000Z`);
+    batch.startDate = new Date(`${effectiveStartDate}T00:00:00.000Z`);
     batch.durationMonths = course.durationMonths;
     batch.endDate = addCalendarMonths(batch.startDate, course.durationMonths);
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
     if (status !== undefined) batch.status = status;
-    else if (previousStartDate !== startDate) batch.status = startDate > today ? 'upcoming' : 'active';
+    else if (previousStartDate !== effectiveStartDate) batch.status = effectiveStartDate > today ? 'upcoming' : 'active';
     await batch.save();
     if (batch.googleCalendarEventId) {
       void syncBatchCalendarEvent(batch._id.toString());
