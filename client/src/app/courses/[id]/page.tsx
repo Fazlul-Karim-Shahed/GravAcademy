@@ -636,9 +636,8 @@ function BatchPicker({ batches, courseAccess, enrolledBatchIds, pendingRequestBa
       <div className="relative max-h-[90vh] w-full max-w-xl overflow-hidden rounded-[28px] border border-white/70 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.25)] dark:border-slate-700 dark:bg-slate-900">
         <div className="border-b border-slate-100 bg-gradient-to-br from-orange-50 via-white to-amber-50 px-6 pb-5 pt-6 dark:border-slate-800 dark:from-orange-950/30 dark:via-slate-900 dark:to-slate-900 sm:px-7">
           <button type="button" onClick={onClose} aria-label="বন্ধ করুন" className="absolute right-4 top-4 grid h-9 w-9 place-items-center rounded-full border border-slate-200 bg-white/80 text-slate-500 transition hover:border-orange-300 hover:bg-orange-50 hover:text-orange-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"><X className="h-4 w-4" /></button>
-          <div className="flex items-center gap-3 pr-10">
-            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-orange-600 text-white shadow-lg shadow-orange-600/20"><GraduationCap className="h-5 w-5" /></div>
-            <div><p className="text-[11px] font-black uppercase tracking-[0.18em] text-orange-600 dark:text-orange-400">এনরোলমেন্ট</p><h2 className="mt-1 text-xl font-black tracking-tight text-slate-950 dark:text-white sm:text-2xl">আপনার batch বেছে নিন</h2></div>
+          <div className="pr-10">
+            <p className="text-[11px] font-black uppercase tracking-[0.18em] text-orange-600 dark:text-orange-400">এনরোলমেন্ট</p><h2 className="mt-1 text-xl font-black tracking-tight text-slate-950 dark:text-white sm:text-2xl">আপনার batch বেছে নিন</h2>
           </div>
           <p className="mt-4 max-w-md text-sm leading-6 text-slate-600 dark:text-slate-300">যে batch-এ ভর্তি হতে চান সেটি নির্বাচন করুন। এরপর আপনার জন্য request form খুলবে।</p>
         </div>
