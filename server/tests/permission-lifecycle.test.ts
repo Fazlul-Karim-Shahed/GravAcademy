@@ -47,7 +47,7 @@ test('admin grants and revokes employee access without changing the employee tok
     assert.equal((await request('employee', '/audit-logs')).status, 403);
     assert.equal((await request('delegate', '/users/delegate/role', 'PUT', { customPermissions: [PERMISSIONS.USERS_MANAGE] })).status, 403);
     assert.equal((await request('delegate', '/users/employee/role', 'PUT', { role: ROLES.ADMIN })).status, 403);
-    assert.equal((await request('delegate', '/users/employee/role', 'PUT', { customPermissions: [PERMISSIONS.USERS_MANAGE] })).status, 403);
+    assert.equal((await request('delegate', '/users/employee/role', 'PUT', { customPermissions: [PERMISSIONS.FINANCE_VIEW] })).status, 403);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     (User as any).findById = originalFind;

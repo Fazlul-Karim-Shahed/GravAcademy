@@ -1,7 +1,10 @@
 import path from 'path';
 import fs from 'fs/promises';
 import QRCode from 'qrcode';
-import makeWASocket, { Browsers, DisconnectReason, useMultiFileAuthState, WASocket } from '@whiskeysockets/baileys';
+import type { WASocket } from '@whiskeysockets/baileys';
+
+const loadBaileys = () =>
+  Function('return import("@whiskeysockets/baileys")')() as Promise<typeof import('@whiskeysockets/baileys')>;
 import { User } from '../models/User';
 import { EnrollmentRequest } from '../models/EnrollmentRequest';
 import { AuditLog } from '../models/AuditLog';
@@ -24,6 +27,7 @@ export const startWhatsApp = async () => {
   state = 'starting';
   const sessionPath = process.env.WHATSAPP_SESSION_PATH || path.resolve(process.cwd(), '.baileys_auth');
   try {
+    const { default: makeWASocket, Browsers, DisconnectReason, useMultiFileAuthState } = await loadBaileys();
     const { state: authState, saveCreds } = await useMultiFileAuthState(sessionPath);
     const socket = makeWASocket({ auth: authState, browser: Browsers.ubuntu('Chrome'), printQRInTerminal: false, syncFullHistory: false, markOnlineOnConnect: false, shouldIgnoreJid: (jid) => jid === 'status@broadcast' });
     client = socket;
