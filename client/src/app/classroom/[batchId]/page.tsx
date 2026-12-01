@@ -611,9 +611,15 @@ export default function BatchClassroomPage({
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <button onClick={() => setIsJitsiOpen(true)} className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 px-4 text-xs font-bold transition-colors">
-                <Video className="w-4 h-4" /> লাইভ ক্লাস
-              </button>
+              {batch.meetingUrl ? (
+                <a href={batch.meetingUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 px-4 text-xs font-bold transition-colors">
+                  <Video className="w-4 h-4" /> লাইভ ক্লাস
+                </a>
+              ) : (
+                <span className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-100 text-slate-500 dark:bg-[#111318] dark:text-slate-400 py-2.5 px-4 text-xs font-bold">
+                  <Video className="w-4 h-4" /> Meet link নেই
+                </span>
+              )}
               <button onClick={() => setActiveTab('attendance')} className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#111318] dark:hover:bg-[#151921] text-slate-800 dark:text-slate-200 border border-transparent dark:border-[#262b34] py-2.5 px-4 text-xs font-bold transition-colors">
                 <ClipboardCheck className="w-4 h-4" /> উপস্থিতি
               </button>
