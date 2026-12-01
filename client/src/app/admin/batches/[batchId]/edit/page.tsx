@@ -17,6 +17,8 @@ import {
   Clock,
   Users,
   Save,
+  Video,
+  RefreshCw,
 } from 'lucide-react';
 import { getSharedAcademicClasses, AcademicClassItem } from '@/lib/classes';
 import WeeklyScheduleBuilder from '@/components/schedule/WeeklyScheduleBuilder';
@@ -57,6 +59,7 @@ export default function EditBatchPage() {
   const [academicClasses, setAcademicClasses] = useState<AcademicClassItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [regeneratingMeet, setRegeneratingMeet] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [originalStartDate, setOriginalStartDate] = useState('');
@@ -140,6 +143,23 @@ export default function EditBatchPage() {
     if (selectedClass === 'All') return true;
     return normalizeClassLabel(c.gradeLevel) === normalizeClassLabel(selectedClass);
   });
+
+  const handleRegenerateMeet = async () => {
+    setRegeneratingMeet(true);
+    setError('');
+    setSuccess('');
+    try {
+      const res = await api.post(`/batches/${batchId}/regenerate-meet`);
+      if (res.data?.success && res.data.data?.meetingUrl) {
+        setForm((current) => ({ ...current, meetingUrl: res.data.data.meetingUrl }));
+        setSuccess('নতুন Google Meet লিংক তৈরি ও সংরক্ষণ করা হয়েছে।');
+      }
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'নতুন Google Meet লিংক তৈরি করা যায়নি।');
+    } finally {
+      setRegeneratingMeet(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -398,6 +418,33 @@ export default function EditBatchPage() {
               description="সপ্তাহের ক্লাস দিন এবং সময় স্লটসমূহ যুক্ত করুন।"
             >
               <div className="space-y-4">
+                <div>
+                  <label className={labelClass}>Google Meet ক্লাসরুম লিংক</label>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <div className="relative flex-1">
+                      <Video className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-600" />
+                      <input
+                        type="url"
+                        value={form.meetingUrl}
+                        onChange={(e) => setForm({ ...form, meetingUrl: e.target.value })}
+                        className={`${inputClass} pl-10`}
+                        placeholder="https://meet.google.com/xxx-yyyy-zzz"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleRegenerateMeet}
+                      disabled={regeneratingMeet}
+                      className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-60 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300"
+                    >
+                      <RefreshCw className={`h-3.5 w-3.5 ${regeneratingMeet ? 'animate-spin' : ''}`} />
+                      <span>{regeneratingMeet ? 'তৈরি হচ্ছে...' : 'নতুন লিংক'}</span>
+                    </button>
+                  </div>
+                  <span className="mt-1 block text-[10px] text-slate-400">
+                    এখানে বর্তমান Google Meet লিংক দেখতে ও সম্পাদন করতে পারবেন, অথবা &quot;নতুন লিংক&quot; বাটনে ক্লিক করে নতুন Google Calendar Meet লিংক জেনারেট করতে পারবেন।
+                  </span>
+                </div>
                 <WeeklyScheduleBuilder
                   slots={form.weeklySchedule}
                   onChange={(newSlots) => {

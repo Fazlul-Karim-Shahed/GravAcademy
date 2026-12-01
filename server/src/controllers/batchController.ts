@@ -480,6 +480,65 @@ export const updateBatch = async (req: AuthenticatedRequest, res: Response) => {
   }
 };
 
+export const regenerateBatchMeetLink = async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { id } = req.params;
+    const batch = await Batch.findById(id);
+    if (!batch) {
+      return res.status(404).json({ success: false, message: 'Batch not found' });
+    }
+
+    const course = await Course.findById(batch.courseId).select('instructors').lean();
+    const teacherIds = [
+      ...(batch.assignedTeachers || []),
+      ...(course?.instructors || []),
+    ];
+
+    const [teachers, admins, enrollments] = await Promise.all([
+      teacherIds.length
+        ? User.find({ _id: { $in: teacherIds }, role: 'teacher', status: { $nin: ['suspended', 'deactivated'] } }).select('email').lean()
+        : Promise.resolve([]),
+      User.find({ role: { $in: ['admin', 'superadmin'] }, status: { $nin: ['suspended', 'deactivated'] } }).select('email').lean(),
+      Enrollment.find({ batchId: batch._id, status: { $in: ['enrolled', 'completed'] } }).select('gravId').lean(),
+    ]);
+
+    const gravIds = enrollments.map((e) => e.gravId).filter(Boolean);
+    const students = gravIds.length
+      ? await User.find({ gravId: { $in: gravIds }, status: { $nin: ['suspended', 'deactivated'] } }).select('email').lean()
+      : [];
+
+    const attendeeEmails = [...teachers, ...admins, ...students]
+      .map((u) => u.email)
+      .filter((email): email is string => Boolean(email));
+
+    try {
+      const calMeet = await createCalendarMeetEvent(batch.name, attendeeEmails, batch.startDate);
+      batch.meetingUrl = calMeet.meetingUri;
+      batch.googleCalendarEventId = calMeet.eventId;
+      batch.googleMeetSpaceName = undefined;
+    } catch (calError) {
+      console.warn('[Google Calendar] Regenerate fallback to Meet space:', calError instanceof Error ? calError.message : calError);
+      const meetSpace = await createGoogleMeetSpace();
+      batch.meetingUrl = meetSpace.meetingUri;
+      batch.googleMeetSpaceName = meetSpace.spaceName;
+      batch.googleCalendarEventId = undefined;
+    }
+
+    await batch.save();
+    return res.status(200).json({
+      success: true,
+      message: 'নতুন Google Meet লিংক তৈরি করা হয়েছে।',
+      data: {
+        meetingUrl: batch.meetingUrl,
+        googleCalendarEventId: batch.googleCalendarEventId,
+      },
+    });
+  } catch (error: any) {
+    console.error('Regenerate Meet link error:', error);
+    return res.status(502).json({ success: false, message: 'নতুন Google Meet লিংক তৈরি করা যায়নি।' });
+  }
+};
+
 /**
  * Delete Batch
  */

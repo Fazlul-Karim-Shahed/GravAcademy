@@ -143,6 +143,13 @@ router.put(
   requirePermission(PERMISSIONS.BATCHES_MANAGE),
   batchCtrl.updateBatch
 );
+router.post(
+  '/batches/:id/regenerate-meet',
+  authenticate,
+  requireFeature(FEATURE_FLAGS.batches),
+  requirePermission(PERMISSIONS.BATCHES_MANAGE),
+  batchCtrl.regenerateBatchMeetLink
+);
 router.delete(
   '/batches/:id',
   authenticate,
