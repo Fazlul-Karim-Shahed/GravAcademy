@@ -298,6 +298,7 @@ export const createBatch = async (req: AuthenticatedRequest, res: Response) => {
           );
           newBatch.meetingUrl = calMeet.meetingUri;
           newBatch.googleCalendarEventId = calMeet.eventId;
+          newBatch.googleCalendarEventIds = calMeet.eventIds;
           await newBatch.save();
         } catch (calError) {
           console.warn('[Google Calendar] Falling back to Meet space:', calError instanceof Error ? calError.message : calError);
@@ -480,7 +481,7 @@ export const updateBatch = async (req: AuthenticatedRequest, res: Response) => {
     if (status !== undefined) batch.status = status;
     else if (previousStartDate !== effectiveStartDate) batch.status = effectiveStartDate > today ? 'upcoming' : 'active';
     await batch.save();
-    if (batch.googleCalendarEventId) {
+    if (batch.googleCalendarEventId || batch.googleCalendarEventIds?.length) {
       void syncBatchCalendarEvent(batch._id.toString());
     }
 
@@ -536,6 +537,7 @@ export const regenerateBatchMeetLink = async (req: AuthenticatedRequest, res: Re
       );
       batch.meetingUrl = calMeet.meetingUri;
       batch.googleCalendarEventId = calMeet.eventId;
+      batch.googleCalendarEventIds = calMeet.eventIds;
       batch.googleMeetSpaceName = undefined;
     } catch (calError) {
       console.warn('[Google Calendar] Regenerate fallback to Meet space:', calError instanceof Error ? calError.message : calError);
