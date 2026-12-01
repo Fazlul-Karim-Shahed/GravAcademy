@@ -7,7 +7,8 @@ import { Module, Section, Lesson } from '../models/ContentHierarchy';
 import { FileAsset } from '../models/FileAsset';
 import { AuditLog } from '../models/AuditLog';
 import { AuthenticatedRequest } from '../middleware/auth';
-import { createGoogleMeetSpace } from '../services/googleMeetService';
+import { addGoogleMeetCohosts, createGoogleMeetSpace } from '../services/googleMeetService';
+import { User } from '../models/User';
 import { getEffectivePermissions, PERMISSIONS } from '../types/roles';
 
 import { Enrollment } from '../models/Enrollment';
@@ -237,7 +238,7 @@ export const createBatch = async (req: AuthenticatedRequest, res: Response) => {
     const finalMeetingUrl = meetingUrl && meetingUrl.trim().length > 0 ? meetingUrl.trim() : '';
 
     // 1. Create the new destination Batch record
-    const course = await Course.findById(courseId).select('durationMonths');
+    const course = await Course.findById(courseId).select('durationMonths instructors');
     if (!course) return res.status(404).json({ success: false, message: 'Course পাওয়া যায়নি।' });
     if (!course.durationMonths) return res.status(400).json({ success: false, message: 'আগে course edit করে মেয়াদ (মাস) নির্ধারণ করুন।' });
     if (copyFromBatchId && !(await Batch.exists({ _id: copyFromBatchId }))) {
@@ -272,6 +273,13 @@ export const createBatch = async (req: AuthenticatedRequest, res: Response) => {
         newBatch.meetingUrl = meetSpace.meetingUri;
         newBatch.googleMeetSpaceName = meetSpace.spaceName;
         await newBatch.save();
+
+        const instructors = await User.find({ _id: { $in: course.instructors || [] }, role: 'teacher', status: { $nin: ['suspended', 'deactivated'] } }).select('email').lean();
+        const administrators = await User.find({ role: { $in: ['admin', 'superadmin'] }, status: { $nin: ['suspended', 'deactivated'] } }).select('email').lean();
+        const cohostEmails = [...instructors, ...administrators]
+          .map((user) => user.email)
+          .filter((email): email is string => Boolean(email));
+        if (cohostEmails.length) await addGoogleMeetCohosts(meetSpace.spaceName, cohostEmails);
       } catch (meetError) {
         console.warn('[Google Meet] Batch room creation skipped:', meetError instanceof Error ? meetError.message : meetError);
       }
