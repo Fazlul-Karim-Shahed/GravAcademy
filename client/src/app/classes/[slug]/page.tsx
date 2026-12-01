@@ -150,31 +150,6 @@ export default function DedicatedClassPage() {
               )}
             </label>
           </div>
-
-          {allClasses.length > 1 && (
-            <div className="mt-6 flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
-              {allClasses.map((item) => {
-                const slug = getClassSlug(item);
-                const isActive =
-                  slug.toLowerCase() === slugParam.toLowerCase() ||
-                  normalizeClassLabel(item.name) === normalizeClassLabel(className);
-                const pillLabel = item.name.replace(/\s+academic\s+program\s*$/i, '').trim();
-                return (
-                  <Link
-                    key={item._id || slug}
-                    href={`/classes/${slug}`}
-                    className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors ${
-                      isActive
-                        ? 'bg-orange-600 text-white shadow-xs'
-                        : 'border border-slate-200 bg-slate-50 text-slate-700 hover:border-orange-300 hover:text-orange-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300 dark:hover:border-orange-500/40 dark:hover:text-orange-400'
-                    }`}
-                  >
-                    {pillLabel}
-                  </Link>
-                );
-              })}
-            </div>
-          )}
         </div>
       </header>
 
