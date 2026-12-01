@@ -13,11 +13,11 @@ export const createGoogleMeetSpace = async (): Promise<{ spaceName: string; meet
   const response = await fetch('https://meet.googleapis.com/v2/spaces', {
     method: 'POST',
     headers: { Authorization: `Bearer ${token.token}`, 'Content-Type': 'application/json' },
-    // RESTRICTED prevents an unknown link holder from entering. Course
-    // teachers and administrators are added as COHOST members immediately
-    // after creation by the batch controller; enrolled students must also be
-    // added as members when enrollment is completed.
-    body: JSON.stringify({ config: { accessType: 'RESTRICTED' } }),
+    // Let the Google Workspace administrator's default access policy apply.
+    // Explicit RESTRICTED configuration is rejected by some Workspace
+    // tenants for spaces created with this OAuth scope. Course teachers and
+    // administrators are added as COHOST members immediately after creation.
+    body: JSON.stringify({}),
   });
   if (!response.ok) throw new Error(`Google Meet API returned ${response.status}`);
   const data = await response.json() as { name?: string; meetingUri?: string };
