@@ -264,9 +264,7 @@ export const createBatch = async (req: AuthenticatedRequest, res: Response) => {
       sourceBatchId: copyFromBatchId ? new mongoose.Types.ObjectId(copyFromBatchId) : undefined,
     });
 
-    // Give every batch its own persistent Meet room. A manually supplied URL
-    // remains authoritative; if Google is temporarily unavailable the batch
-    // is still created and the admin can retry/update the link later.
+    // Every batch must have a Google Meet room unless a manual Meet URL was supplied.
     if (!finalMeetingUrl) {
       try {
         const meetSpace = await createGoogleMeetSpace();
@@ -281,7 +279,9 @@ export const createBatch = async (req: AuthenticatedRequest, res: Response) => {
           .filter((email): email is string => Boolean(email));
         if (cohostEmails.length) await addGoogleMeetCohosts(meetSpace.spaceName, cohostEmails);
       } catch (meetError) {
-        console.warn('[Google Meet] Batch room creation skipped:', meetError instanceof Error ? meetError.message : meetError);
+        await Batch.findByIdAndDelete(newBatch._id);
+        console.error('[Google Meet] Batch room creation failed:', meetError instanceof Error ? meetError.message : meetError);
+        return res.status(502).json({ success: false, message: 'Google Meet room তৈরি করা যায়নি। আবার চেষ্টা করুন।' });
       }
     }
 

@@ -39,7 +39,6 @@ import {
   X,
 } from 'lucide-react';
 import { UserAvatar } from '@/components/common/UserAvatar';
-import { LiveKitClassroomModal } from '@/components/classroom/LiveKitClassroomModal';
 import { ClassroomAttendanceTab } from '@/components/classroom/ClassroomAttendanceTab';
 import { hasPermission, PERMISSIONS } from '@/lib/permissions';
 
@@ -166,7 +165,6 @@ export default function BatchClassroomPage({
   const [loadingBatchesForShift, setLoadingBatchesForShift] = useState(false);
   const [selectedTargetBatchId, setSelectedTargetBatchId] = useState('');
   const [shiftingStudent, setShiftingStudent] = useState(false);
-  const [isJitsiOpen, setIsJitsiOpen] = useState(false);
 
   const isAdmin = user?.role === 'admin' || user?.role === 'superadmin';
   const isTeacher = user?.role === 'teacher';
@@ -476,15 +474,10 @@ export default function BatchClassroomPage({
                   <span>লাইভ ক্লাসে যোগ দিন</span>
                 </a>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => setIsJitsiOpen(true)}
-                  className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-xs font-black text-white transition-colors hover:bg-emerald-700"
-                  title="সরাসরি লাইভ ক্লাসে যুক্ত হোন"
-                >
+                <span className="inline-flex items-center gap-2 rounded-lg bg-slate-100 px-4 py-2.5 text-xs font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                   <Video className="w-4 h-4" />
-                  <span>লাইভ</span>
-                </button>
+                  Google Meet link প্রস্তুত নয়
+                </span>
               )}
 
               <Link
@@ -1368,18 +1361,6 @@ export default function BatchClassroomPage({
             </form>
           </div>
         </div>
-      )}
-
-      {/* Native LiveKit WebRTC Classroom Modal */}
-      {batch && (
-        <LiveKitClassroomModal
-          isOpen={isJitsiOpen}
-          onClose={() => setIsJitsiOpen(false)}
-          roomName={`Batch-${batchId}`}
-          displayName={user?.name || 'শিক্ষার্থী'}
-          email={user?.email || ''}
-          subjectTitle={`${batch.name} — লাইভ ক্লাস`}
-        />
       )}
 
     </div>
