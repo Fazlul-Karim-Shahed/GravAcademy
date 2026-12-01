@@ -13,7 +13,10 @@ export const createGoogleMeetSpace = async (): Promise<{ spaceName: string; meet
   const response = await fetch('https://meet.googleapis.com/v2/spaces', {
     method: 'POST',
     headers: { Authorization: `Bearer ${token.token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({}),
+    // OPEN lets anyone with the batch's Meet URL enter without knocking.
+    // Course teachers and administrators are still added as COHOST members
+    // immediately after creation by the batch controller.
+    body: JSON.stringify({ config: { accessType: 'OPEN' } }),
   });
   if (!response.ok) throw new Error(`Google Meet API returned ${response.status}`);
   const data = await response.json() as { name?: string; meetingUri?: string };
