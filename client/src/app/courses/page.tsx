@@ -29,20 +29,14 @@ interface Course {
 
 type FilterPanelProps = {
   gradeLevels: Array<{ label: string; value: string }>;
-  subjects: string[];
   selectedGrade: string;
-  selectedSubject: string;
   onGradeChange: (value: string) => void;
-  onSubjectChange: (value: string) => void;
 };
 
 function FilterPanel({
   gradeLevels,
-  subjects,
   selectedGrade,
-  selectedSubject,
   onGradeChange,
-  onSubjectChange,
 }: FilterPanelProps) {
   return (
     <div className="space-y-7">
@@ -69,44 +63,6 @@ function FilterPanel({
           })}
         </div>
       </section>
-
-      {subjects.length > 0 && (
-        <section className="border-t border-slate-200 pt-6 dark:border-white/10">
-          <h2 className="mb-3 text-xs font-black uppercase tracking-[0.12em] text-slate-400">বিষয়</h2>
-          <div className="space-y-1">
-            <button
-              type="button"
-              onClick={() => onSubjectChange('all')}
-              className={`flex min-h-10 w-full items-center justify-between rounded-lg px-3 text-left text-sm font-semibold transition-colors ${
-                selectedSubject === 'all'
-                  ? 'bg-orange-50 text-orange-700 dark:bg-orange-950/40 dark:text-orange-300'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
-              }`}
-            >
-              <span>সকল বিষয়</span>
-              {selectedSubject === 'all' && <Check className="h-4 w-4" />}
-            </button>
-            {subjects.map((subject) => {
-              const active = selectedSubject === subject;
-              return (
-                <button
-                  key={subject}
-                  type="button"
-                  onClick={() => onSubjectChange(subject)}
-                  className={`flex min-h-10 w-full items-center justify-between rounded-lg px-3 text-left text-sm font-semibold transition-colors ${
-                    active
-                      ? 'bg-orange-50 text-orange-700 dark:bg-orange-950/40 dark:text-orange-300'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
-                  }`}
-                >
-                  <span>{subject}</span>
-                  {active && <Check className="h-4 w-4" />}
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      )}
     </div>
   );
 }
@@ -116,7 +72,6 @@ export default function CoursesCatalogPage() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedGrade, setSelectedGrade] = useState('all');
-  const [selectedSubject, setSelectedSubject] = useState('all');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [dynamicClasses, setDynamicClasses] = useState<AcademicClassItem[]>([]);
 
@@ -126,11 +81,6 @@ export default function CoursesCatalogPage() {
       ...dynamicClasses.map((item) => ({ label: item.name, value: item.name })),
     ],
     [dynamicClasses],
-  );
-
-  const subjects = useMemo(
-    () => Array.from(new Set(courses.map((course) => course.subject?.trim()).filter(Boolean))).sort(),
-    [courses],
   );
 
   useEffect(() => {
@@ -152,7 +102,6 @@ export default function CoursesCatalogPage() {
       }
     };
 
-    setSelectedSubject('all');
     fetchCourses();
   }, [selectedGrade]);
 
@@ -167,18 +116,15 @@ export default function CoursesCatalogPage() {
 
   const filteredCourses = courses.filter((course) => {
     const query = searchQuery.trim().toLowerCase();
-    const matchesSearch = !query || [course.title, course.subject, course.gradeLevel, course.description]
+    return !query || [course.title, course.subject, course.gradeLevel, course.description]
       .some((value) => value?.toLowerCase().includes(query));
-    const matchesSubject = selectedSubject === 'all' || course.subject === selectedSubject;
-    return matchesSearch && matchesSubject;
   });
 
-  const hasActiveFilters = selectedGrade !== 'all' || selectedSubject !== 'all' || Boolean(searchQuery.trim());
-  const activeFilterCount = Number(selectedGrade !== 'all') + Number(selectedSubject !== 'all');
+  const hasActiveFilters = selectedGrade !== 'all' || Boolean(searchQuery.trim());
+  const activeFilterCount = Number(selectedGrade !== 'all');
 
   const clearFilters = () => {
     setSelectedGrade('all');
-    setSelectedSubject('all');
     setSearchQuery('');
   };
 
@@ -240,7 +186,7 @@ export default function CoursesCatalogPage() {
               </div>
               {hasActiveFilters && <button type="button" onClick={clearFilters} className="text-xs font-bold text-orange-600 hover:text-orange-700 dark:text-orange-400">রিসেট</button>}
             </div>
-            <FilterPanel gradeLevels={gradeLevels} subjects={subjects} selectedGrade={selectedGrade} selectedSubject={selectedSubject} onGradeChange={setSelectedGrade} onSubjectChange={setSelectedSubject} />
+            <FilterPanel gradeLevels={gradeLevels} selectedGrade={selectedGrade} onGradeChange={setSelectedGrade} />
           </aside>
 
           <section aria-live="polite">
@@ -290,7 +236,7 @@ export default function CoursesCatalogPage() {
               </div>
               <button type="button" onClick={() => setMobileFiltersOpen(false)} className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-500 dark:border-white/10 dark:text-slate-300" aria-label="বন্ধ করুন"><X className="h-4 w-4" /></button>
             </div>
-            <FilterPanel gradeLevels={gradeLevels} subjects={subjects} selectedGrade={selectedGrade} selectedSubject={selectedSubject} onGradeChange={setSelectedGrade} onSubjectChange={setSelectedSubject} />
+            <FilterPanel gradeLevels={gradeLevels} selectedGrade={selectedGrade} onGradeChange={setSelectedGrade} />
             <div className="sticky bottom-0 mt-6 grid grid-cols-2 gap-3 border-t border-slate-200 bg-white pt-4 dark:border-white/10 dark:bg-[#111318]">
               <button type="button" onClick={clearFilters} className="ga-secondary-button min-h-11 text-sm">রিসেট</button>
               <button type="button" onClick={() => setMobileFiltersOpen(false)} className="ga-primary-button min-h-11 text-sm">{filteredCourses.length}টি কোর্স দেখুন</button>
