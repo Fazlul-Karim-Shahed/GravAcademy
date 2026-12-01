@@ -584,8 +584,12 @@ export const getScheduleOverview = async (req: AuthenticatedRequest, res: Respon
     });
 
     // Detect Today's day
-    const jsDayMap = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-    const todayName = jsDayMap[new Date().getDay()];
+    // Keep dashboard and attendance consistent: both must use Bangladesh time,
+    // not the VM's UTC/local timezone near midnight.
+    const todayName = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Dhaka',
+      weekday: 'long',
+    }).format(new Date()).toLowerCase();
 
     const todayClasses = scheduleByDay[todayName] || [];
 
