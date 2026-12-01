@@ -625,6 +625,12 @@ function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; va
 
 function BatchPicker({ batches, courseAccess, enrolledBatchIds, pendingRequestBatchIds, onClose, onSelect }: { batches: Batch[]; courseAccess: Pick<CourseDetail, 'studentAccessMode' | 'studentAccessMonths'>; enrolledBatchIds: string[]; pendingRequestBatchIds: string[]; onClose: () => void; onSelect: (batch: Batch) => void }) {
   const dateLabel = (value?: string) => value ? new Date(value).toLocaleDateString('bn-BD', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '';
+  const sortedBatches = [...batches].sort((a, b) => {
+    if (!a.startDate && !b.startDate) return 0;
+    if (!a.startDate) return 1;
+    if (!b.startDate) return -1;
+    return new Date(a.startDate).getTime() - new Date(b.startDate).getTime();
+  });
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-md">
       <div className="relative max-h-[90vh] w-full max-w-xl overflow-hidden rounded-[28px] border border-white/70 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.25)] dark:border-slate-700 dark:bg-slate-900">
@@ -637,7 +643,7 @@ function BatchPicker({ batches, courseAccess, enrolledBatchIds, pendingRequestBa
           <p className="mt-4 max-w-md text-sm leading-6 text-slate-600 dark:text-slate-300">যে batch-এ ভর্তি হতে চান সেটি নির্বাচন করুন। এরপর আপনার জন্য request form খুলবে।</p>
         </div>
         <div className="max-h-[58vh] space-y-3 overflow-y-auto bg-slate-50/70 p-4 dark:bg-slate-950/40 sm:p-5">
-          {batches.map((batch) => {
+          {sortedBatches.map((batch) => {
             const joined = enrolledBatchIds.includes(batch._id);
             const pending = pendingRequestBatchIds.includes(batch._id);
             const access = courseAccess.studentAccessMode === 'lifetime' ? 'Lifetime access' : courseAccess.studentAccessMonths ? `ভর্তির পর ${courseAccess.studentAccessMonths} মাস access` : batch.endDate ? `Batch শেষ পর্যন্ত · ${dateLabel(batch.endDate)}` : 'Access মেয়াদ নির্ধারিত নয়';
