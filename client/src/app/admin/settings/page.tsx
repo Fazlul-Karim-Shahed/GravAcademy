@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
@@ -56,6 +57,9 @@ interface UserRecord {
 }
 
 type TabType = 'users' | 'homepage' | 'general' | 'notifications' | 'drive' | 'database';
+const VALID_TABS: readonly TabType[] = ['users', 'homepage', 'general', 'notifications', 'drive', 'database'];
+const isValidTab = (value: string | null): value is TabType =>
+  Boolean(value && (VALID_TABS as readonly string[]).includes(value));
 type WhatsAppStatus = { state: 'starting' | 'qr' | 'ready' | 'disconnected' | 'error'; qrImage: string | null; lastError: string | null };
 type DriveCleanupFile = { id: string; name: string; mimeType: string; sizeBytes: number; createdTime: string | null; modifiedTime: string | null; webViewLink: string };
 type DatabaseUsage = { database: string; collections: Array<{ name: string; documents: number; totalSize: number; dataSize: number; indexSize: number }>; documents: number; usedBytes: number; capacityBytes: number; usagePercent: number; checkedAt: string };
@@ -69,12 +73,32 @@ const formatFileSize = (bytes: number) => {
   return `${(bytes / 1024 ** index).toFixed(index ? 1 : 0)} ${units[index]}`;
 };
 
-export default function AdminSettingsPage() {
-  const { user } = useAuth();
+function AdminSettingsContent() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const { user, loading: authLoading } = useAuth();
   const canManageDriveCleanup = hasPermission(user, PERMISSIONS.SETTINGS_MANAGE);
   const isEmployee = user?.role === 'employee';
   const { settings, updateSettings, loading: loadingSettings } = useSiteSettings();
-  const [activeTab, setActiveTab] = useState<TabType>('users');
+  const tabParam = searchParams.get('tab');
+  const allowedTabs = useMemo<TabType[]>(() => {
+    const list: TabType[] = [];
+    if (!isEmployee) list.push('users');
+    if (canManageDriveCleanup) list.push('homepage', 'general', 'drive', 'database');
+    if (!isEmployee) list.push('notifications');
+    return list;
+  }, [isEmployee, canManageDriveCleanup]);
+
+  const requestedTab: TabType = isValidTab(tabParam) ? tabParam : isEmployee ? 'homepage' : 'users';
+  const needsFallback = Boolean(!authLoading && user && allowedTabs.length > 0 && !allowedTabs.includes(requestedTab));
+  const activeTab: TabType = needsFallback ? allowedTabs[0] : requestedTab;
+
+  const handleTabChange = (tabId: TabType) => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set('tab', tabId);
+    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+  };
   const [whatsAppStatus, setWhatsAppStatus] = useState<WhatsAppStatus | null>(null);
   const [messageRecipient, setMessageRecipient] = useState<UserRecord | null>(null);
   const [whatsAppMessage, setWhatsAppMessage] = useState('');
@@ -337,8 +361,11 @@ export default function AdminSettingsPage() {
   }, [activeTab, selectedRole, page, isEmployee]);
 
   useEffect(() => {
-    if (isEmployee) setActiveTab('homepage');
-  }, [isEmployee]);
+    if (!needsFallback) return;
+    const params = new URLSearchParams(searchParams.toString());
+    params.set('tab', allowedTabs[0]);
+    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+  }, [needsFallback, allowedTabs, pathname, router, searchParams]);
 
   const fetchUsers = async (targetPage = page) => {
     setLoadingUsers(true);
@@ -406,7 +433,7 @@ export default function AdminSettingsPage() {
               return (
                 <button
                   key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => handleTabChange(tab.id)}
                   className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                     isActive
                       ? 'bg-gradient-to-r from-orange-600 to-orange-700 text-white shadow-md shadow-orange-950/20'
@@ -1370,5 +1397,19 @@ export default function AdminSettingsPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function AdminSettingsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-slate-50/50 p-6 dark:bg-[#0b0d12]">
+          <div className="h-10 w-10 animate-spin rounded-full border-2 border-orange-500/20 border-t-orange-600" />
+        </div>
+      }
+    >
+      <AdminSettingsContent />
+    </Suspense>
   );
 }
