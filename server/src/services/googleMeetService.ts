@@ -186,7 +186,7 @@ const buildCalendarScheduleGroups = (
     .map((entry) => entry.payload);
 };
 
-const getBatchEventIds = (batch: {
+export const getBatchEventIds = (batch: {
   googleCalendarEventId?: string;
   googleCalendarEventIds?: string[];
 }) =>
@@ -196,6 +196,20 @@ const getBatchEventIds = (batch: {
       ...(batch.googleCalendarEventId ? [batch.googleCalendarEventId] : []),
     ].filter(Boolean)),
   );
+
+const isCalendarEventMissingError = (error: unknown): boolean => {
+  const status =
+    (error as any)?.code ??
+    (error as any)?.status ??
+    (error as any)?.response?.status;
+  return status === 404 || status === 410;
+};
+
+const isAllDayCalendarEvent = (event: { start?: { date?: string | null; dateTime?: string | null } } | null | undefined) =>
+  Boolean(event?.start?.date && !event?.start?.dateTime);
+
+const isAllDayScheduleGroup = (group: CalendarSchedulePayload) =>
+  Boolean(group.start.date && !group.start.dateTime);
 
 /** Creates one persistent Google Meet space for a batch (fallback when Calendar scope is absent). */
 export const createGoogleMeetSpace = async (): Promise<{ spaceName: string; meetingUri: string }> => {
@@ -380,18 +394,27 @@ export const syncBatchCalendarAttendees = async (batchId: string): Promise<void>
   }
 };
 
+export interface SyncBatchCalendarResult {
+  synced: boolean;
+  recreated?: boolean;
+  eventIds?: string[];
+  meetingUrl?: string;
+}
+
 /**
  * Syncs a batch's Google Calendar event(s) — title, Asia/Dhaka time slots,
  * recurrence, and guest list — preserving the shared Meet link.
+ * Recovers gracefully if an existing event was manually deleted or switched
+ * between all-day and timed schedule.
  */
-export const syncBatchCalendarEvent = async (batchId: string): Promise<void> => {
+export const syncBatchCalendarEvent = async (batchId: string): Promise<SyncBatchCalendarResult> => {
   try {
     const batch = await Batch.findById(batchId)
-      .select('name googleCalendarEventId googleCalendarEventIds courseId assignedTeachers startDate endDate weeklySchedule')
+      .select('name googleCalendarEventId googleCalendarEventIds courseId assignedTeachers startDate endDate weeklySchedule meetingUrl')
       .lean();
-    if (!batch) return;
+    if (!batch) return { synced: false };
     const existingIds = getBatchEventIds(batch);
-    if (!existingIds.length) return;
+    if (!existingIds.length) return { synced: false };
 
     const attendeeEmails = await collectBatchAttendeeEmails(batch);
     const groups = buildCalendarScheduleGroups(
@@ -402,78 +425,218 @@ export const syncBatchCalendarEvent = async (batchId: string): Promise<void> => 
 
     const auth = getGoogleOAuthClient();
     const calendar = google.calendar({ version: 'v3', auth });
-    const firstEvent = await calendar.events.get({
-      calendarId: 'primary',
-      eventId: existingIds[0],
-    });
-    const sharedConferenceData = firstEvent.data.conferenceData;
+
+    // Inspect existing events so we can reuse conferenceData from any live event
+    // and safely recreate any event that was deleted externally or changed shape.
+    const existingEventMap = new Map<string, any>();
+    let sharedConferenceData: any = undefined;
+    for (const eventId of existingIds) {
+      try {
+        const res = await calendar.events.get({
+          calendarId: 'primary',
+          eventId,
+        });
+        if (res.data && res.data.status !== 'cancelled') {
+          existingEventMap.set(eventId, res.data);
+          if (!sharedConferenceData && res.data.conferenceData) {
+            sharedConferenceData = res.data.conferenceData;
+          }
+        }
+      } catch (err) {
+        if (!isCalendarEventMissingError(err)) {
+          throw err;
+        }
+      }
+    }
+
+    // If every linked Calendar event was deleted outside the app, recreate fresh
+    // event(s) with the current batch routine and save the new Meet link & IDs.
+    if (existingEventMap.size === 0) {
+      const recreated = await createCalendarMeetEvent(
+        batch.name,
+        attendeeEmails,
+        batch.startDate,
+        batch.endDate,
+        batch.weeklySchedule,
+      );
+      await Batch.findByIdAndUpdate(batchId, {
+        meetingUrl: recreated.meetingUri,
+        googleCalendarEventId: recreated.eventId,
+        googleCalendarEventIds: recreated.eventIds,
+        $unset: { googleMeetSpaceName: 1 },
+      });
+      return {
+        synced: true,
+        recreated: true,
+        eventIds: recreated.eventIds,
+        meetingUrl: recreated.meetingUri,
+      };
+    }
+
+    const createSlotEvent = async (group: CalendarSchedulePayload) => {
+      const created = await calendar.events.insert({
+        calendarId: 'primary',
+        conferenceDataVersion: 1,
+        sendUpdates: 'none',
+        requestBody: {
+          summary: `${batch.name} — Live Class`,
+          description: 'Grav Academy batch classroom meeting',
+          start: group.start,
+          end: group.end,
+          ...(group.recurrence.length ? { recurrence: group.recurrence } : {}),
+          guestsCanInviteOthers: false,
+          guestsCanModify: false,
+          ...(attendeeEmails.length ? { attendees: attendeeEmails.map((email) => ({ email })) } : {}),
+          ...(sharedConferenceData
+            ? { conferenceData: sharedConferenceData }
+            : {
+                conferenceData: {
+                  createRequest: {
+                    requestId: `grav-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+                    conferenceSolutionKey: { type: 'hangoutsMeet' },
+                  },
+                },
+              }),
+        },
+      });
+      return created.data;
+    };
 
     const nextIds: string[] = [];
+    const obsoleteIds: string[] = [];
+    let resolvedMeetingUrl = batch.meetingUrl;
+
     for (let i = 0; i < groups.length; i++) {
       const group = groups[i];
-      if (existingIds[i]) {
-        await calendar.events.patch({
-          calendarId: 'primary',
-          eventId: existingIds[i],
-          sendUpdates: 'none',
-          requestBody: {
-            summary: `${batch.name} — Live Class`,
-            start: group.start,
-            end: group.end,
-            recurrence: group.recurrence,
-            attendees: attendeeEmails.map((email) => ({ email })),
-          },
-        });
-        nextIds.push(existingIds[i]);
-      } else {
-        const created = await calendar.events.insert({
-          calendarId: 'primary',
-          conferenceDataVersion: 1,
-          sendUpdates: 'none',
-          requestBody: {
-            summary: `${batch.name} — Live Class`,
-            description: 'Grav Academy batch classroom meeting',
-            start: group.start,
-            end: group.end,
-            ...(group.recurrence.length ? { recurrence: group.recurrence } : {}),
-            guestsCanInviteOthers: false,
-            guestsCanModify: false,
-            ...(attendeeEmails.length ? { attendees: attendeeEmails.map((email) => ({ email })) } : {}),
-            ...(sharedConferenceData ? { conferenceData: sharedConferenceData } : {}),
-          },
-        });
-        if (created.data.id) nextIds.push(created.data.id);
+      const candidateId = existingIds[i];
+      const existingEvent = candidateId ? existingEventMap.get(candidateId) : undefined;
+      const shapeMismatch =
+        existingEvent && isAllDayCalendarEvent(existingEvent) !== isAllDayScheduleGroup(group);
+
+      if (existingEvent && !shapeMismatch) {
+        try {
+          await calendar.events.patch({
+            calendarId: 'primary',
+            eventId: candidateId,
+            sendUpdates: 'none',
+            requestBody: {
+              summary: `${batch.name} — Live Class`,
+              description: 'Grav Academy batch classroom meeting',
+              start: group.start,
+              end: group.end,
+              recurrence: group.recurrence,
+              guestsCanInviteOthers: false,
+              guestsCanModify: false,
+              attendees: attendeeEmails.map((email) => ({ email })),
+            },
+          });
+          nextIds.push(candidateId);
+          continue;
+        } catch (patchErr) {
+          if (!isCalendarEventMissingError(patchErr)) {
+            throw patchErr;
+          }
+        }
+      }
+
+      // Either missing, externally deleted, or switching between all-day and timed.
+      if (candidateId && existingEvent && shapeMismatch) {
+        obsoleteIds.push(candidateId);
+      }
+      const created = await createSlotEvent(group);
+      if (created.id) nextIds.push(created.id);
+      if (!sharedConferenceData && created.conferenceData) {
+        sharedConferenceData = created.conferenceData;
+      }
+      const createdUri =
+        created.hangoutLink ||
+        created.conferenceData?.entryPoints?.find((entry) => entry.entryPointType === 'video')?.uri;
+      if (!resolvedMeetingUrl && createdUri) {
+        resolvedMeetingUrl = createdUri;
       }
     }
 
     if (existingIds.length > groups.length) {
-      await Promise.allSettled(
-        existingIds.slice(groups.length).map((extraId) =>
-          calendar.events.delete({ calendarId: 'primary', eventId: extraId }),
-        ),
-      );
+      obsoleteIds.push(...existingIds.slice(groups.length));
+    }
+
+    const toDelete = Array.from(new Set(obsoleteIds.filter((id) => id && !nextIds.includes(id))));
+    if (toDelete.length) {
+      await deleteBatchCalendarEvents(toDelete);
     }
 
     await Batch.findByIdAndUpdate(batchId, {
       googleCalendarEventId: nextIds[0] || undefined,
       googleCalendarEventIds: nextIds,
+      ...(resolvedMeetingUrl ? { meetingUrl: resolvedMeetingUrl } : {}),
     });
+
+    return {
+      synced: true,
+      recreated: obsoleteIds.length > 0 && nextIds.length > 0,
+      eventIds: nextIds,
+      meetingUrl: resolvedMeetingUrl,
+    };
   } catch (error) {
     console.warn(
       '[Google Calendar] Failed to sync batch event:',
+      error instanceof Error ? error.message : error,
+    );
+    return { synced: false };
+  }
+};
+
+/**
+ * Syncs Google Calendar events for every batch belonging to a course
+ * (for example after changing course duration or instructors).
+ */
+export const syncCourseBatchesCalendarEvents = async (courseId: string): Promise<void> => {
+  try {
+    const batches = await Batch.find({
+      courseId,
+      $or: [
+        { googleCalendarEventId: { $exists: true, $ne: '' } },
+        { 'googleCalendarEventIds.0': { $exists: true } },
+      ],
+    })
+      .select('_id')
+      .lean();
+    if (!batches.length) return;
+    await Promise.allSettled(
+      batches.map((batch) => syncBatchCalendarEvent(batch._id.toString())),
+    );
+  } catch (error) {
+    console.warn(
+      '[Google Calendar] Failed to sync course batches:',
       error instanceof Error ? error.message : error,
     );
   }
 };
 
 export const deleteBatchCalendarEvents = async (eventIds: string[]): Promise<void> => {
-  if (!eventIds.length) return;
+  const uniqueIds = Array.from(new Set(eventIds.filter(Boolean)));
+  if (!uniqueIds.length) return;
   try {
     const auth = getGoogleOAuthClient();
     const calendar = google.calendar({ version: 'v3', auth });
-    await Promise.allSettled(
-      eventIds.map((eventId) => calendar.events.delete({ calendarId: 'primary', eventId })),
+    const results = await Promise.allSettled(
+      uniqueIds.map((eventId) =>
+        calendar.events.delete({
+          calendarId: 'primary',
+          eventId,
+          sendUpdates: 'none',
+        }),
+      ),
     );
+    for (let i = 0; i < results.length; i++) {
+      const result = results[i];
+      if (result.status === 'rejected' && !isCalendarEventMissingError(result.reason)) {
+        console.warn(
+          `[Google Calendar] Failed to delete event ${uniqueIds[i]}:`,
+          result.reason instanceof Error ? result.reason.message : result.reason,
+        );
+      }
+    }
   } catch (error) {
     console.warn('[Google Calendar] Failed to delete batch events:', error instanceof Error ? error.message : error);
   }

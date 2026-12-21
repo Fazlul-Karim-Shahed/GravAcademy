@@ -11,6 +11,8 @@ import {
   addGoogleMeetCohosts,
   createCalendarMeetEvent,
   createGoogleMeetSpace,
+  deleteBatchCalendarEvents,
+  getBatchEventIds,
   syncBatchCalendarEvent,
 } from '../services/googleMeetService';
 import { User } from '../models/User';
@@ -481,14 +483,21 @@ export const updateBatch = async (req: AuthenticatedRequest, res: Response) => {
     if (status !== undefined) batch.status = status;
     else if (previousStartDate !== effectiveStartDate) batch.status = effectiveStartDate > today ? 'upcoming' : 'active';
     await batch.save();
-    if (batch.googleCalendarEventId || batch.googleCalendarEventIds?.length) {
-      void syncBatchCalendarEvent(batch._id.toString());
+    let responseBatch = batch;
+    if (getBatchEventIds(batch).length) {
+      const syncResult = await syncBatchCalendarEvent(batch._id.toString());
+      if (syncResult.synced && syncResult.eventIds) {
+        batch.googleCalendarEventId = syncResult.eventIds[0] || undefined;
+        batch.googleCalendarEventIds = syncResult.eventIds;
+        if (syncResult.meetingUrl) batch.meetingUrl = syncResult.meetingUrl;
+        responseBatch = batch;
+      }
     }
 
     return res.status(200).json({
       success: true,
       message: 'Batch updated successfully',
-      data: batch,
+      data: responseBatch,
     });
   } catch (error: any) {
     console.error('Batch update error:', error);
@@ -527,6 +536,9 @@ export const regenerateBatchMeetLink = async (req: AuthenticatedRequest, res: Re
       .map((u) => u.email)
       .filter((email): email is string => Boolean(email));
 
+    const oldEventIds = getBatchEventIds(batch);
+    let obsoleteEventIds: string[] = [];
+
     try {
       const calMeet = await createCalendarMeetEvent(
         batch.name,
@@ -539,21 +551,28 @@ export const regenerateBatchMeetLink = async (req: AuthenticatedRequest, res: Re
       batch.googleCalendarEventId = calMeet.eventId;
       batch.googleCalendarEventIds = calMeet.eventIds;
       batch.googleMeetSpaceName = undefined;
+      obsoleteEventIds = oldEventIds.filter((eventId) => !calMeet.eventIds.includes(eventId));
     } catch (calError) {
       console.warn('[Google Calendar] Regenerate fallback to Meet space:', calError instanceof Error ? calError.message : calError);
       const meetSpace = await createGoogleMeetSpace();
       batch.meetingUrl = meetSpace.meetingUri;
       batch.googleMeetSpaceName = meetSpace.spaceName;
       batch.googleCalendarEventId = undefined;
+      batch.googleCalendarEventIds = [];
+      obsoleteEventIds = oldEventIds;
     }
 
     await batch.save();
+    if (obsoleteEventIds.length) {
+      await deleteBatchCalendarEvents(obsoleteEventIds);
+    }
     return res.status(200).json({
       success: true,
       message: 'নতুন Google Meet লিংক তৈরি করা হয়েছে।',
       data: {
         meetingUrl: batch.meetingUrl,
         googleCalendarEventId: batch.googleCalendarEventId,
+        googleCalendarEventIds: batch.googleCalendarEventIds,
       },
     });
   } catch (error: any) {
@@ -573,7 +592,11 @@ export const deleteBatch = async (req: AuthenticatedRequest, res: Response) => {
       return res.status(404).json({ success: false, message: 'Batch not found' });
     }
 
+    const eventIds = getBatchEventIds(batch);
     await Batch.findByIdAndDelete(id);
+    if (eventIds.length) {
+      await deleteBatchCalendarEvents(eventIds);
+    }
 
     return res.status(200).json({
       success: true,

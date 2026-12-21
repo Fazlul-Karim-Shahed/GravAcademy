@@ -7,6 +7,7 @@ import { addCalendarMonths } from '../services/batchAccessService';
 import { AuthenticatedRequest } from '../middleware/auth';
 import { AuditLog } from '../models/AuditLog';
 import { clearPublicCache, getCached } from '../services/publicCache';
+import { syncCourseBatchesCalendarEvents } from '../services/googleMeetService';
 import { buildGradeLevelFilter, escapeRegex } from '../utils/gradeLevel';
 
 const courseLinkSchema = z.string().max(500).refine(
@@ -222,6 +223,7 @@ export const updateCourse = async (req: AuthenticatedRequest, res: Response) => 
     }
     if (!course) return res.status(404).json({ success: false, message: 'Course not found' });
     clearPublicCache('courses:');
+    await syncCourseBatchesCalendarEvents(id);
 
     return res.status(200).json({
       success: true,
